@@ -1,0 +1,39 @@
+{
+  "name": "juku-scheduler",
+  // 軽量な Node イメージ（node:26-bookworm-slim）。非 root の node ユーザーが最初から入っている。
+  // ツール（gh、Terraform、Claude Code）は下の features で、sops・age・Terragrunt・uv・Chromium は Dockerfile で入れる
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "node",
+  // ルートの .env（git 管理外）を環境変数としてコンテナに渡す。
+  // ファイルが無いと docker run が失敗するので、起動前に空ファイルを作っておく
+  "initializeCommand": "touch .env",
+  "runArgs": ["--env-file", "${localWorkspaceFolder}/.env"],
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    // バージョンは CI と同じ値に固定する（CI を作るときに合わせる）
+    "ghcr.io/devcontainers/features/terraform:1": {},
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1": {}
+  },
+  "mounts": [
+    // コンテナを作り直してもログイン状態を残す
+    "source=juku-scheduler-gh,target=/home/node/.config/gh,type=volume",
+    "source=juku-scheduler-wrangler,target=/home/node/.config/.wrangler,type=volume",
+    "source=juku-scheduler-claude,target=/home/node/.claude,type=volume"
+  ],
+  "containerEnv": {
+    // wrangler の匿名利用統計を送らない
+    "WRANGLER_SEND_METRICS": "false"
+  },
+  // 5173: web（Vite）/ 8787: api（wrangler dev）/ 8976: wrangler login のコールバック
+  "forwardPorts": [5173, 8787, 8976],
+  "portsAttributes": {
+    "5173": { "label": "juku-scheduler web (vite)", "onAutoForward": "notify" },
+    "8787": { "label": "juku-scheduler api (wrangler dev)", "onAutoForward": "notify" },
+    "8976": { "label": "wrangler login", "onAutoForward": "silent" }
+  },
+  // apps/ ができたら依存を入れる（最初はまだ無いのでスキップ）
+  "postCreateCommand": "if [ -f apps/web/package.json ]; then (cd apps/web && npm install --no-audit --no-fund); fi; if [ -f apps/api/pyproject.toml ]; then (cd apps/api && uv sync); fi",
+  // gh でログイン済みなら、その情報で git の作者とプッシュ認証を設定し、
+  // その認証で Claude Code のプラグイン（.claude/settings.json に書いたもの）を入れる・最新にする
+  "postStartCommand": "bash .devcontainer/setup-git.sh; bash .devcontainer/setup-claude-plugins.sh"
+}

@@ -1,0 +1,31 @@
+# 秘密情報（実値はコミットしない。ひな形は .env.example）
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+# tfvars は秘密でない値だけを書いてコミットする（秘密は infra/secrets.enc.yaml に暗号化）。
+# 想定外の場所の tfvars はうっかり入らないよう除外しておく
+*.tfvars
+!infra/**/terraform.tfvars
+crash.log
+.terragrunt-cache/
+
+# Node / wrangler
+node_modules/
+.wrangler/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# OS
+.DS_Store
