@@ -1,0 +1,48 @@
+# ルートの設定。backend と provider は、ここに 1 回だけ書く。
+# 各環境（live/dev、live/prod）は、これを include して、変数だけを渡す。
+
+# state は Cloudflare R2（S3 互換）に置き、手元と CI で共有する。
+# 鍵とエンドポイント（アカウント ID を含む）は、backend-env.sh が環境変数で渡す。
+# バケットは Terraform では作れないので、手動で作っておく（README 参照）。
+remote_state {
+  backend = "s3"
+  generate = {
+    path      = "backend.tf"
+    if_exists = "overwrite_terragrunt"
+  }
+  config = {
+    bucket       = "juku-scheduler-tfstate"
+    key          = "${path_relative_to_include()}/terraform.tfstate"
+    region       = "auto"
+    use_lockfile = true
+
+    # R2 は AWS ではないので、AWS 固有の確認を飛ばす
+    skip_credentials_validation = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    skip_s3_checksum            = true
+    use_path_style              = true
+
+    # バケットの作成・設定変更は Terragrunt にさせない
+    skip_bucket_versioning             = true
+    skip_bucket_ssencryption           = true
+    skip_bucket_root_access            = true
+    skip_bucket_enforced_tls           = true
+    skip_bucket_public_access_blocking = true
+    disable_bucket_update              = true
+  }
+}
+
+# API トークンは環境変数 CLOUDFLARE_API_TOKEN から読む。
+generate "provider" {
+  path      = "provider.tf"
+  if_exists = "overwrite_terragrunt"
+  contents  = <<-EOF
+    provider "cloudflare" {}
+  EOF
+}
+
+# 全環境に共通の入力。アカウント ID と workers.dev のサブドメインは、
+# リポジトリに書かず、環境変数 TF_VAR_cloudflare_account_id / TF_VAR_workers_subdomain で渡す。
+inputs = {}
