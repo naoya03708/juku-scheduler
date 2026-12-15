@@ -10,8 +10,8 @@
   "runArgs": ["--env-file", "${localWorkspaceFolder}/.env"],
   "features": {
     "ghcr.io/devcontainers/features/github-cli:1": {},
-    // バージョンは CI と同じ値に固定する（CI を作るときに合わせる）
-    "ghcr.io/devcontainers/features/terraform:1": {},
+    // バージョンは CI（.github/workflows/ci.yml の terraform_version）と同じ値に固定する
+    "ghcr.io/devcontainers/features/terraform:1": { "version": "1.17.3" },
     "ghcr.io/anthropics/devcontainer-features/claude-code:1": {}
   },
   "mounts": [

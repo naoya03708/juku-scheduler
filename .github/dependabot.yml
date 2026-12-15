@@ -1,0 +1,31 @@
+version: 2
+updates:
+  # .devcontainer/Dockerfile のベースイメージ
+  - package-ecosystem: docker
+    directory: /.devcontainer
+    schedule:
+      interval: weekly
+  # .devcontainer/devcontainer.json の features
+  - package-ecosystem: devcontainers
+    directory: /
+    schedule:
+      interval: weekly
+  # GitHub Actions（.github/workflows/）
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  # api の Python パッケージ（apps/api/pyproject.toml と uv.lock）。
+  # 脆弱性の修正は、週を待たずに Dependabot のセキュリティ更新で来る
+  - package-ecosystem: uv
+    directory: /apps/api
+    schedule:
+      interval: weekly
+  # Terraform のプロバイダ（環境ごとの .terraform.lock.hcl）。
+  # Dependabot の PR には Secrets が渡らないので、CI は validate だけ行う
+  - package-ecosystem: terraform
+    directories:
+      - /infra/live/dev
+      - /infra/live/prod
+    schedule:
+      interval: weekly
