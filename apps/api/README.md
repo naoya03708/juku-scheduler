@@ -12,3 +12,30 @@ uv run pywrangler dev      # http://localhost:8787（ローカルの D1 を使�
 - `src/app.py` アプリ本体（Workers に依存しない）。`src/main.py` は Workers のエントリポイント。
 - D1 は `request.scope["env"].DB` で触る。
 - `/api/health`（アプリ）、`/api/health/db`（D1 への疎通）。
+
+## 認証と権限
+
+- ログインは Cloudflare Access。API は `Cf-Access-Jwt-Assertion` の JWT を検証する（`src/auth.py`、署名は WebCrypto で `src/webcrypto.py`）。検証するのは、署名（RS256 だけ）、`aud`、`iss`、`exp` / `nbf`、メールアドレス。
+- メールアドレスで `users` を引く。未登録・無効なら 403、トークンなし・不正なら 401。ロールの判定は `src/deps.py` の `require_role(...)` に集める。
+- 設定（リポジトリには書かない。`wrangler` の vars / secrets で渡す）：`ACCESS_TEAM_DOMAIN`（`<チーム>.cloudflareaccess.com`）、`ACCESS_AUD`（Access のアプリの AUD タグ）。`ACCESS_CERTS_URL` は、公開鍵の取得先を変えるときだけ（テスト用）。
+- 設定が足りないときは、認証を通さず 500 で拒否する。
+
+### ローカル開発
+
+```sh
+cp .dev.vars.example .dev.vars                         # DEV_NO_AUTH=true と DEV_EMAIL（localhost のときだけ効く）
+npx wrangler d1 migrations apply DB --local            # スキーマ
+npx wrangler d1 execute DB --local --file dev/seed.sql # 開発用の管理者（dev@example.com）
+uv run pywrangler dev
+```
+
+### 最初の管理者（本番・dev 環境）
+
+利用者の登録は管理者だけができるので、最初の 1 人は、D1 に直接入れる（メールはリポジトリにもコマンド履歴の共有先にも残さない）。
+
+```sh
+npx wrangler d1 execute DB --remote --command \
+  "INSERT INTO users (email, name, role, active, created_at) VALUES ('<メール>', '<名前>', 'admin', 1, '<UTC の時刻>')"
+```
+
+Access の許可リスト（`allowed_emails`）にも、同じメールが入っている必要がある。
