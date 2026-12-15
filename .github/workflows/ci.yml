@@ -1,0 +1,143 @@
+# PR と main への push で、api のテスト、infra の検証、秘密情報・コード・依存の検査を行う。
+# Cloudflare の Secrets は使わない（plan と apply、デプロイは、トークンの登録後に別のワークフローで追加する）。
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # api：lint → フォーマット → テスト。uv は devcontainer と同じ版をチェックサムで固定して入れる
+  # （Dependabot は見ないので、上げるときは版とチェックサムを手で書き換える。.devcontainer/Dockerfile と揃える）
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    env:
+      UV_VERSION: 0.13.14
+      UV_SHA256: 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595 # x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install uv
+        run: |
+          curl -fsSLo uv.tar.gz "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${UV_SHA256}  uv.tar.gz" | sha256sum -c -
+          tar xzf uv.tar.gz -C "$RUNNER_TEMP" --strip-components=1 uv-x86_64-unknown-linux-gnu/uv
+          rm uv.tar.gz
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q
+
+  # infra：fmt → tflint → validate（バックエンドなし、ダミーの値）。Secrets は不要
+  infra:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    env:
+      # Dependabot は見ないので、上げるときは版とチェックサムを手で書き換える（.devcontainer/Dockerfile と揃える）
+      TERRAGRUNT_VERSION: 1.2.4
+      TERRAGRUNT_SHA256: 333353b0cf5de257062f8794028f6dafe3c321782776b3ae8462954afa740bf7 # linux_amd64
+      TFLINT_VERSION: 0.66.0
+      TFLINT_SHA256: 22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e # linux_amd64
+      # validate に必要な変数のダミー値（実際の値は Secrets に置く。ここには書かない）
+      TF_VAR_cloudflare_account_id: dummy
+      TF_VAR_workers_subdomain: dummy
+      TF_VAR_allowed_emails: '["dummy@example.com"]'
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: Install Terragrunt
+        run: |
+          curl -fsSLo terragrunt "https://github.com/gruntwork-io/terragrunt/releases/download/v${TERRAGRUNT_VERSION}/terragrunt_linux_amd64"
+          echo "${TERRAGRUNT_SHA256}  terragrunt" | sha256sum -c -
+          install -m 0755 terragrunt "$RUNNER_TEMP/terragrunt"
+          rm terragrunt
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Install tflint
+        run: |
+          curl -fsSLo tflint.zip "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VERSION}/tflint_linux_amd64.zip"
+          echo "${TFLINT_SHA256}  tflint.zip" | sha256sum -c -
+          unzip -q tflint.zip -d "$RUNNER_TEMP"
+          rm tflint.zip
+      - run: terraform fmt -check -recursive
+      - run: terragrunt hcl fmt --check
+      # 設定は infra/.tflint.hcl（Terraform 本体のルールを全部）
+      - run: $RUNNER_TEMP/tflint --format compact --chdir modules/app
+      - name: terragrunt validate (without the backend)
+        run: |
+          for env in dev prod; do
+            (cd "live/$env" && terragrunt init -backend=false --non-interactive && terragrunt validate)
+          done
+
+  # 秘密の値の検出（gitleaks）。リポジトリ全体の全履歴を見る
+  # （PR の途中でコミットして消したものも、push した時点で GitHub に残るため）。
+  secrets:
+    runs-on: ubuntu-latest
+    env:
+      # Dependabot は見ないので、上げるときは版とチェックサムを手で書き換える
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb # linux_x64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -fsSLo gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
+          rm gitleaks.tar.gz
+      - name: gitleaks (all history)
+        run: $RUNNER_TEMP/gitleaks git --no-banner --redact .
+
+  # コードの脆弱性（Semgrep）と、依存の脆弱性（Trivy）。見つかったら止める
+  scan:
+    runs-on: ubuntu-latest
+    env:
+      # Dependabot は見ないので、上げるときは版とチェックサムを手で書き換える
+      TRIVY_VERSION: 0.77.0
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 # Linux-64bit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Code vulnerabilities (Semgrep)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src \
+            semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8 \
+            semgrep scan --metrics=off --error --config p/python apps/api/src
+      - name: Install Trivy
+        run: |
+          curl -fsSLo trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tar.gz" | sha256sum -c -
+          tar xzf trivy.tar.gz -C "$RUNNER_TEMP" trivy
+          rm trivy.tar.gz
+      # 依存の脆弱性（SCA）。開発用の依存も含める。HIGH 以上で止める。
+      # 修正版の無いものは直しようがないので止めない（一覧には出る）
+      - name: Dependency vulnerabilities (Trivy)
+        run: |
+          $RUNNER_TEMP/trivy fs --quiet --scanners vuln --include-dev-deps .
+          $RUNNER_TEMP/trivy fs --quiet --scanners vuln --include-dev-deps --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+      - name: SBOM (CycloneDX)
+        run: $RUNNER_TEMP/trivy fs --quiet --scanners vuln --include-dev-deps --format cyclonedx --output sbom.cdx.json .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          retention-days: 90
