@@ -30,9 +30,12 @@ class _Statement:
         return SimpleNamespace(results=[dict(r) for r in rows])
 
     async def run(self):
+        before = self._conn.total_changes
         cur = self._conn.execute(self._sql, self._params)
         self._conn.commit()
-        return SimpleNamespace(meta={"changes": cur.rowcount, "last_row_id": cur.lastrowid})
+        # WITH で始まる INSERT は rowcount が -1 になるので、変更の総数の差で数える
+        changes = self._conn.total_changes - before
+        return SimpleNamespace(meta={"changes": changes, "last_row_id": cur.lastrowid})
 
 
 class FakeD1:
@@ -44,6 +47,30 @@ class FakeD1:
 
     def prepare(self, sql: str) -> _Statement:
         return _Statement(self._conn, sql)
+
+    async def batch(self, statements: list[_Statement]):
+        """D1 の batch と同じく、1 つのトランザクションで実行し、失敗したら全部戻す。"""
+        try:
+            for stmt in statements:
+                self._conn.execute(stmt._sql, stmt._params)
+            self._conn.commit()
+        except sqlite3.Error:
+            self._conn.rollback()
+            raise
+
+    def seed_subject(self, name: str, active: bool = True) -> int:
+        cur = self._conn.execute(
+            "INSERT INTO subjects (name, active) VALUES (?, ?)", (name, int(active))
+        )
+        self._conn.commit()
+        return cur.lastrowid
+
+    def assign_subject(self, teacher_id: int, subject_id: int) -> None:
+        self._conn.execute(
+            "INSERT INTO teacher_subjects (teacher_id, subject_id) VALUES (?, ?)",
+            (teacher_id, subject_id),
+        )
+        self._conn.commit()
 
     def seed_user(self, email: str, name: str, role: str, active: bool = True) -> int:
         cur = self._conn.execute(

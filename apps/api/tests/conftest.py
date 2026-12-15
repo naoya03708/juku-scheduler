@@ -94,3 +94,35 @@ def make_env_client(db):
         return _client(_env(db, **extra), base_url)
 
     return make
+
+
+HEADER = "Cf-Access-Jwt-Assertion"
+
+
+@pytest.fixture
+def as_user(client, signer, db):
+    """ロール付きのユーザーを作り、そのユーザーとしてリクエストする関数を返す。"""
+
+    def make(email: str, role: str):
+        db.seed_user(email, email.split("@")[0], role)
+        headers = {HEADER: signer.token(email=email)}
+
+        class Session:
+            def get(self, path, **kw):
+                return client.get(path, headers=headers, **kw)
+
+            def post(self, path, **kw):
+                return client.post(path, headers=headers, **kw)
+
+            def patch(self, path, **kw):
+                return client.patch(path, headers=headers, **kw)
+
+            def put(self, path, **kw):
+                return client.put(path, headers=headers, **kw)
+
+            def delete(self, path, **kw):
+                return client.delete(path, headers=headers, **kw)
+
+        return Session()
+
+    return make

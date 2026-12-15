@@ -47,8 +47,7 @@ Python Workers は Pyodide 上で動くため、使えるパッケージとバ�
 | `users` | `id`, `email`（UNIQUE）, `name`, `role`（admin / teacher / student）, `active` | 招待時に作る |
 | `subjects` | `id`, `name`（UNIQUE）, `active` | 管理者が管理する |
 | `teacher_subjects` | `teacher_id`, `subject_id` | 先生の担当科目 |
-| `series` | `id`, `teacher_id`, `subject_id`, `weekday`, `start_time`, `duration_min`, `capacity`, `starts_on`, `ends_on` | 毎週の繰り返しの定義 |
-| `slots` | `id`, `teacher_id`, `subject_id`, `series_id`（NULL 可）, `starts_at`, `ends_at`, `capacity`, `status`（open / cancelled） | 授業枠の実体。繰り返しは作成時に展開する |
+| `slots` | `id`, `teacher_id`, `subject_id`, `series_key`（NULL 可）, `starts_at`, `ends_at`, `capacity`, `status`（open / cancelled） | 授業枠の実体。毎週の繰り返しは、作成時に最大 12 週ぶんを枠として展開し、同じ `series_key` を付ける（繰り返しの定義そのものは持たない） |
 | `bookings` | `id`, `slot_id`, `student_id`, `status`（booked / waitlisted / cancelled）, `created_at`, `cancelled_at` | 同じ枠・同じ生徒の有効な予約は 1 つ |
 | `settings` | `key`, `value` | キャンセル期限（時間）など |
 
@@ -64,7 +63,7 @@ Python Workers は Pyodide 上で動くため、使えるパッケージとバ�
 | 繰り返しの枠の変更 | 初版は、枠ごとの変更と中止だけ。「以降すべて」の一括変更は対象外 | 展開済みの枠で扱えば、ルールが単純になる |
 | 科目の管理 | 管理者が追加・無効化できる（`subjects`） | 塾ごとに科目が違う |
 
-繰り返しの展開は、作成時に `ends_on`（最大で 12 週先）まで `slots` を作る。
+繰り返しは、作成時に `repeat_weeks`（最大 12）ぶんの `slots` を作る。展開後は枠ごとに扱う。
 
 ## 4. 予約の整合性
 
@@ -79,7 +78,7 @@ D1 には、対話的なトランザクション（`BEGIN` から `COMMIT` ま�
 |---|---|
 | 定員を超えない | 挿入時の `WHERE`（有効な予約数 < `capacity`） |
 | 生徒の二重予約（同じ時間帯） | 挿入時の `WHERE NOT EXISTS`（時間が重なる有効な予約） |
-| 先生の重複（枠の作成時） | 挿入時の `WHERE NOT EXISTS`（時間が重なる `open` の枠） |
+| 先生の重複（枠の作成時） | 挿入時の `WHERE NOT EXISTS`（時間が重なる `open` の枠）。繰り返しの枠は、1 つの `INSERT ... SELECT`（`json_each`）でまとめて入れ、1 つでも重なれば 1 つも入れない |
 | キャンセル期限 | API で、開始時刻と現在時刻を比べる（管理者は免除） |
 | キャンセル待ちの繰り上げ | キャンセルと同じ `batch` で、最も古い待ちを `booked` にする |
 
@@ -95,7 +94,7 @@ D1 には、対話的なトランザクション（`BEGIN` から `COMMIT` ま�
 | GET / POST | `/api/subjects` | 科目の一覧、追加 | 一覧は全員、追加は管理者 |
 | GET | `/api/slots` | 授業枠の検索（期間、科目、先生） | 全員（見える範囲のみ） |
 | POST | `/api/slots` | 授業枠の作成（繰り返しも） | 先生、管理者 |
-| PATCH / DELETE | `/api/slots/{id}` | 変更、中止 | 先生（自分）、管理者 |
+| PATCH / DELETE | `/api/slots/{id}` | 変更（定員と科目だけ。時間の変更は、中止して作り直す）、中止 | 先生（自分）、管理者 |
 | GET | `/api/slots/{id}/bookings` | 授業ごとの予約一覧 | 先生（自分）、管理者 |
 | POST | `/api/bookings` | 予約 | 生徒、管理者 |
 | GET | `/api/bookings` | 自分の予約（管理者は全部） | 生徒、管理者 |
