@@ -13,6 +13,7 @@ dev = [
     "workers-runtime-sdk",
     "pytest",
     "httpx",
+    "cryptography",
     "ruff",
 ]
 

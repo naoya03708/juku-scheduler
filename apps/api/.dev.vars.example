@@ -1,0 +1,4 @@
+# ローカル開発用の設定。`cp .dev.vars.example .dev.vars` で使う（.dev.vars は git 管理外）。
+# DEV_NO_AUTH は localhost のときだけ効く。本番の設定には入れない
+DEV_NO_AUTH=true
+DEV_EMAIL=dev@example.com
