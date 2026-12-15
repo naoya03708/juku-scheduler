@@ -1,12 +1,18 @@
 """FastAPI アプリ本体。Workers の実行環境（`workers` モジュール）には依存しない。
 
 D1 のバインディングは、Workers のランタイムが `request.scope["env"]` に入れる。
-ここでは `env.DB` の `prepare(...).first()` だけを使うので、テストでは差し替えられる。
+D1 には db.py を通して触るので、テストでは `env.DB` を sqlite3 で模倣したものに差し替えられる。
 """
 
 from fastapi import FastAPI, Request
 
+import errors
+import users
+from db import fetch_one
+
 app = FastAPI(title="juku-scheduler API", docs_url="/api/docs", openapi_url="/api/openapi.json")
+errors.install(app)
+app.include_router(users.router)
 
 
 @app.get("/api/health")
@@ -17,6 +23,5 @@ async def health() -> dict[str, str]:
 @app.get("/api/health/db")
 async def health_db(request: Request) -> dict[str, object]:
     """D1 に届くことの確認（疎通だけ。業務のデータには触れない）。"""
-    env = request.scope["env"]
-    row = await env.DB.prepare("SELECT 1 AS ok").first()
-    return {"status": "ok", "db": row.to_py() if hasattr(row, "to_py") else row}
+    row = await fetch_one(request.scope["env"], "SELECT 1 AS ok")
+    return {"status": "ok", "db": row}
