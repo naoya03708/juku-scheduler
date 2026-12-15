@@ -7,12 +7,16 @@ D1 には db.py を通して触るので、テストでは `env.DB` を sqlite3 
 from fastapi import FastAPI, Request
 
 import errors
+import slots
+import subjects
 import users
 from db import fetch_one
 
 app = FastAPI(title="juku-scheduler API", docs_url="/api/docs", openapi_url="/api/openapi.json")
 errors.install(app)
 app.include_router(users.router)
+app.include_router(subjects.router)
+app.include_router(slots.router)
 
 
 @app.get("/api/health")

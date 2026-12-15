@@ -31,5 +31,14 @@ async def modify(env, sql: str, *params) -> dict:
     return _py(result.meta) or {}
 
 
+async def batch(env, statements: list[tuple[str, tuple]]) -> None:
+    """複数の文を、1 つのトランザクションで実行する（D1 の batch。1 つでも失敗すると全部戻る）。
+
+    Workers の Python は、バインディングを包んだ対象のリストを、そのまま JS の配列に直してくれる
+    （自分で to_js や JS の配列に詰めると、参照が途中で壊れて失敗する）。
+    """
+    await env.DB.batch([_statement(env, sql, params) for sql, params in statements])
+
+
 def utc_now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
