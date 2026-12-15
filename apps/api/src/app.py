@@ -6,7 +6,9 @@ D1 には db.py を通して触るので、テストでは `env.DB` を sqlite3 
 
 from fastapi import FastAPI, Request
 
+import bookings
 import errors
+import settings
 import slots
 import subjects
 import users
@@ -17,6 +19,8 @@ errors.install(app)
 app.include_router(users.router)
 app.include_router(subjects.router)
 app.include_router(slots.router)
+app.include_router(bookings.router)
+app.include_router(settings.router)
 
 
 @app.get("/api/health")

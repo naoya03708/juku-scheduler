@@ -72,6 +72,23 @@ class FakeD1:
         )
         self._conn.commit()
 
+    def seed_slot(
+        self, teacher_id: int, subject_id: int, starts_at: str, ends_at: str, capacity: int = 1
+    ) -> int:
+        """API では作れない枠（過去、もうすぐ始まる）を直接入れる。"""
+        cur = self._conn.execute(
+            "INSERT INTO slots (teacher_id, subject_id, starts_at, ends_at, capacity, status, "
+            "created_at) VALUES (?, ?, ?, ?, ?, 'open', ?)",
+            (teacher_id, subject_id, starts_at, ends_at, capacity, "2026-01-01T00:00:00Z"),
+        )
+        self._conn.commit()
+        return cur.lastrowid
+
+    def execute(self, sql: str, *params):
+        cur = self._conn.execute(sql, params)
+        self._conn.commit()
+        return cur
+
     def seed_user(self, email: str, name: str, role: str, active: bool = True) -> int:
         cur = self._conn.execute(
             "INSERT INTO users (email, name, role, active, created_at) VALUES (?, ?, ?, ?, ?)",
