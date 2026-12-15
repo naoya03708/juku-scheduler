@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
-from db import execute, fetch_all, fetch_one, utc_now
+from db import fetch_all, fetch_one, modify, utc_now
 from deps import CurrentUser, require_role
 from errors import ApiError
 
@@ -86,7 +86,7 @@ async def create_user(request: Request, body: UserCreate, _: Admin) -> UserOut:
     email = body.email.lower()
     if await fetch_one(env, "SELECT id FROM users WHERE email = ?", email):
         raise ApiError(409, "already_exists", "a user with this email already exists")
-    meta = await execute(
+    meta = await modify(
         env,
         "INSERT INTO users (email, name, role, active, created_at) VALUES (?, ?, ?, 1, ?)",
         email,
@@ -115,7 +115,7 @@ async def update_user(request: Request, user_id: int, body: UserUpdate, _: Admin
         row["role"] == "admin" and bool(row["active"]) and (new_role != "admin" or not new_active)
     )
     if removes_admin:
-        meta = await execute(
+        meta = await modify(
             env,
             "UPDATE users SET name = ?, role = ?, active = ? WHERE id = ? AND "
             "(SELECT COUNT(*) FROM users WHERE role = 'admin' AND active = 1 AND id != ?) > 0",
@@ -128,7 +128,7 @@ async def update_user(request: Request, user_id: int, body: UserUpdate, _: Admin
         if not meta.get("changes"):
             raise ApiError(409, "last_admin", "at least one active admin is required")
     else:
-        await execute(
+        await modify(
             env,
             "UPDATE users SET name = ?, role = ?, active = ? WHERE id = ?",
             new_name,

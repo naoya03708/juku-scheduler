@@ -25,7 +25,7 @@ async def fetch_all(env, sql: str, *params) -> list[dict]:
     return _py(result.results) or []
 
 
-async def execute(env, sql: str, *params) -> dict:
+async def modify(env, sql: str, *params) -> dict:
     """書き込み。`last_row_id` と `changes` を含む meta を返す。"""
     result = await _statement(env, sql, params).run()
     return _py(result.meta) or {}
