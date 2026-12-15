@@ -14,7 +14,9 @@ router = APIRouter(prefix="/api")
 Role = Literal["admin", "teacher", "student"]
 Admin = Annotated[dict, Depends(require_role("admin"))]
 
-_COLUMNS = "id, email, name, role, active"
+# SQL は文字列の連結や f-string で組み立てず、固定の文にする（値は ? で束縛する）
+_SELECT_BY_ID = "SELECT id, email, name, role, active FROM users WHERE id = ?"
+_SELECT_PAGE = "SELECT id, email, name, role, active FROM users WHERE id > ? ORDER BY id LIMIT ?"
 
 
 class UserOut(BaseModel):
@@ -67,7 +69,7 @@ async def list_users(
     # id の昇順。cursor は、直前のページの最後の id
     rows = await fetch_all(
         request.scope["env"],
-        f"SELECT {_COLUMNS} FROM users WHERE id > ? ORDER BY id LIMIT ?",
+        _SELECT_PAGE,
         cursor,
         limit + 1,
     )
@@ -92,14 +94,14 @@ async def create_user(request: Request, body: UserCreate, _: Admin) -> UserOut:
         body.role,
         utc_now(),
     )
-    row = await fetch_one(env, f"SELECT {_COLUMNS} FROM users WHERE id = ?", meta["last_row_id"])
+    row = await fetch_one(env, _SELECT_BY_ID, meta["last_row_id"])
     return _out(row)
 
 
 @router.patch("/users/{user_id}", response_model=UserOut)
 async def update_user(request: Request, user_id: int, body: UserUpdate, _: Admin) -> UserOut:
     env = request.scope["env"]
-    row = await fetch_one(env, f"SELECT {_COLUMNS} FROM users WHERE id = ?", user_id)
+    row = await fetch_one(env, _SELECT_BY_ID, user_id)
     if row is None:
         raise ApiError(404, "not_found", "user not found")
 
@@ -134,4 +136,4 @@ async def update_user(request: Request, user_id: int, body: UserUpdate, _: Admin
             int(new_active),
             user_id,
         )
-    return _out(await fetch_one(env, f"SELECT {_COLUMNS} FROM users WHERE id = ?", user_id))
+    return _out(await fetch_one(env, _SELECT_BY_ID, user_id))
