@@ -14,7 +14,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
-from db import fetch_all, fetch_one, modify, utc_now
+from booking_sql import CANCEL_ALL_FOR_SLOT, PROMOTE
+from db import batch, fetch_all, fetch_one, modify, utc_now
 from deps import CurrentUser, require_role
 from errors import ApiError
 
@@ -30,7 +31,11 @@ MAX_TIME = "9999-12-31T23:59:00Z"
 
 _SELECT = (
     "SELECT s.id, s.teacher_id, u.name AS teacher_name, s.subject_id, sub.name AS subject_name, "
-    "s.series_key, s.starts_at, s.ends_at, s.capacity, s.status "
+    "s.series_key, s.starts_at, s.ends_at, s.capacity, s.status, "
+    "(SELECT COUNT(*) FROM bookings b WHERE b.slot_id = s.id AND b.status = 'booked') "
+    "AS booked_count, "
+    "(SELECT COUNT(*) FROM bookings b WHERE b.slot_id = s.id AND b.status = 'waitlisted') "
+    "AS waitlist_count "
     "FROM slots s JOIN users u ON u.id = s.teacher_id JOIN subjects sub ON sub.id = s.subject_id "
 )
 _SELECT_BY_ID = _SELECT + "WHERE s.id = ?"
@@ -79,6 +84,8 @@ class SlotOut(BaseModel):
     ends_at: str
     capacity: int
     status: Literal["open", "cancelled"]
+    booked_count: int
+    waitlist_count: int
 
 
 class SlotCreate(BaseModel):
@@ -110,6 +117,8 @@ def _out(row: dict) -> SlotOut:
         ends_at=row["ends_at"],
         capacity=row["capacity"],
         status=row["status"],
+        booked_count=row["booked_count"],
+        waitlist_count=row["waitlist_count"],
     )
 
 
@@ -262,13 +271,21 @@ async def update_slot(
     ):
         raise ApiError(422, "subject_not_assigned", "the teacher does not teach this subject")
 
-    await modify(
+    # 予約済みの人数より、定員を減らさない。判定は更新と同じ文の中で行う
+    meta = await modify(
         env,
-        "UPDATE slots SET subject_id = ?, capacity = ? WHERE id = ?",
+        "UPDATE slots SET subject_id = ?, capacity = ? WHERE id = ? AND "
+        "(SELECT COUNT(*) FROM bookings WHERE slot_id = ? AND status = 'booked') <= ?",
         subject_id,
         capacity,
         slot_id,
+        slot_id,
+        capacity,
     )
+    if not meta.get("changes"):
+        raise ApiError(409, "capacity_below_booked", "capacity cannot be less than the bookings")
+    # 定員が増えたぶん、キャンセル待ちを繰り上げる
+    await modify(env, PROMOTE, slot_id, slot_id, slot_id)
     return _out(await fetch_one(env, _SELECT_BY_ID, slot_id))
 
 
@@ -279,5 +296,12 @@ async def cancel_slot(request: Request, slot_id: int, user: TeacherOrAdmin) -> S
     row = await _get_visible(env, user, slot_id)
     if not _owns(user, row):
         raise ApiError(404, "not_found", "slot not found")
-    await modify(env, "UPDATE slots SET status = 'cancelled' WHERE id = ?", slot_id)
+    # 枠の中止と、その枠の予約の取り消しは、1 つのトランザクションで行う
+    await batch(
+        env,
+        [
+            ("UPDATE slots SET status = 'cancelled' WHERE id = ?", (slot_id,)),
+            (CANCEL_ALL_FOR_SLOT, (utc_now(), slot_id)),
+        ],
+    )
     return _out(await fetch_one(env, _SELECT_BY_ID, slot_id))
