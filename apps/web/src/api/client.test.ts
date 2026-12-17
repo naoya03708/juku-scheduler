@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api, ApiError, setDevEmail } from "./client";
+import { api, ApiError, errorMessage, fetchAllPages, setDevEmail } from "./client";
 
 function respond(status: number, body: unknown) {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
@@ -59,5 +59,26 @@ describe("api client", () => {
     expect((fetchMock.mock.calls[1] as [string, RequestInit])[1].headers).toMatchObject({
       "x-dev-email": "stu@example.com",
     });
+  });
+
+  it("follows the cursor until the last page", async () => {
+    fetchMock
+      .mockResolvedValueOnce(respond(200, { items: [1, 2], next_cursor: "c1" }))
+      .mockResolvedValueOnce(respond(200, { items: [3], next_cursor: null }));
+    await expect(fetchAllPages<number>("/api/slots", { subject_id: 2 })).resolves.toEqual([
+      1, 2, 3,
+    ]);
+    const paths = fetchMock.mock.calls.map((call) => (call as [string])[0]);
+    expect(paths).toEqual([
+      "/api/slots?limit=100&subject_id=2",
+      "/api/slots?limit=100&subject_id=2&cursor=c1",
+    ]);
+  });
+
+  it("explains known error codes in Japanese", () => {
+    expect(errorMessage(new ApiError(409, "time_conflict", "x"))).toBe(
+      "同じ時間に、別の予約があります。",
+    );
+    expect(errorMessage(new Error("network"))).toMatch(/もう一度/);
   });
 });
