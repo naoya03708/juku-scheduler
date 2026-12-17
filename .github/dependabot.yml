@@ -21,6 +21,11 @@ updates:
     directory: /apps/api
     schedule:
       interval: weekly
+  # web の npm パッケージ（apps/web/package.json と package-lock.json）
+  - package-ecosystem: npm
+    directory: /apps/web
+    schedule:
+      interval: weekly
   # Terraform のプロバイダ（環境ごとの .terraform.lock.hcl）。
   # Dependabot の PR には Secrets が渡らないので、CI は validate だけ行う
   - package-ecosystem: terraform

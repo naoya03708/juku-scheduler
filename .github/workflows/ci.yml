@@ -40,6 +40,29 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest -q
 
+  # web：契約（api の OpenAPI から生成した型がずれていないこと）→ 型 → lint → テスト → ビルド
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: API types are up to date with apps/api/openapi.json
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/api/schema.d.ts
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
   # infra：fmt → tflint → validate（バックエンドなし、ダミーの値）。Secrets は不要
   infra:
     runs-on: ubuntu-latest
@@ -121,7 +144,8 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" -w /src \
             semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8 \
-            semgrep scan --metrics=off --error --config p/python apps/api/src
+            semgrep scan --metrics=off --error --config p/python --config p/javascript --config p/typescript \
+              apps/api/src apps/web/src
       - name: Install Trivy
         run: |
           curl -fsSLo trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
