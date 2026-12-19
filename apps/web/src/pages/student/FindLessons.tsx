@@ -21,6 +21,7 @@ import {
   startOfJstWeek,
   toApiTime,
 } from "../../time";
+import { Notice, type NoticeState, WeekNav } from "../../components";
 import { useLoad } from "../../useLoad";
 import { useNow } from "../../useNow";
 
@@ -29,8 +30,6 @@ interface WeekData {
   /** 枠の ID → 自分の有効な予約（取り消したものは含めない） */
   mine: Map<number, Booking>;
 }
-
-type Notice = { kind: "ok" | "error"; text: string } | null;
 
 function groupByDay(slots: Slot[]): [string, Slot[]][] {
   const days = new Map<string, Slot[]>();
@@ -153,7 +152,7 @@ export function FindLessons() {
   const [weekStart, setWeekStart] = useState(thisWeek);
   const [subjectId, setSubjectId] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice>(null);
+  const [notice, setNotice] = useState<NoticeState>(null);
 
   const subjects = useLoad("subjects", () => api.get<Subject[]>("/api/subjects"));
   const settings = useLoad("settings", () => api.get<Settings>("/api/settings"));
@@ -194,37 +193,18 @@ export function FindLessons() {
     }
   };
 
-  const changeWeek = (days: number) => {
-    setWeekStart(addDays(weekStart, days));
-    setNotice(null);
-  };
-
   return (
     <section>
       <h2>授業を探す</h2>
       <div className="toolbar">
-        <div className="week-nav">
-          <button
-            type="button"
-            disabled={weekStart <= thisWeek}
-            onClick={() => {
-              changeWeek(-7);
-            }}
-          >
-            ‹ 前の週
-          </button>
-          <span className="week-label">
-            {formatShortDate(weekStart)}〜{formatShortDate(addDays(weekStart, 6))}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              changeWeek(7);
-            }}
-          >
-            次の週 ›
-          </button>
-        </div>
+        <WeekNav
+          weekStart={weekStart}
+          min={thisWeek}
+          onChange={(w) => {
+            setWeekStart(w);
+            setNotice(null);
+          }}
+        />
         <label className="field">
           科目
           <select
@@ -245,11 +225,7 @@ export function FindLessons() {
         </label>
       </div>
 
-      {notice && (
-        <p className={`notice ${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}>
-          {notice.text}
-        </p>
-      )}
+      <Notice notice={notice} />
 
       {week.error !== undefined ? (
         <p role="alert" className="notice error">

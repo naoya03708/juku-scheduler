@@ -2,10 +2,9 @@ import { useState } from "react";
 
 import { api, errorMessage, fetchAllPages, type Booking, type Settings } from "../../api/client";
 import { formatDate, formatTimeRange, hoursBetween, parseApiTime } from "../../time";
+import { Notice, type NoticeState } from "../../components";
 import { useLoad } from "../../useLoad";
 import { useNow } from "../../useNow";
-
-type Notice = { kind: "ok" | "error"; text: string } | null;
 
 function StatusBadge({ booking }: { booking: Booking }) {
   if (booking.status === "booked") return <span className="badge">予約済み</span>;
@@ -100,7 +99,7 @@ function BookingCard({
 export function MyBookings() {
   const [showCancelled, setShowCancelled] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice>(null);
+  const [notice, setNotice] = useState<NoticeState>(null);
 
   const settings = useLoad("settings", () => api.get<Settings>("/api/settings"));
   const bookings = useLoad(`bookings|${String(showCancelled)}`, () =>
@@ -150,11 +149,7 @@ export function MyBookings() {
         取り消した予約も表示する
       </label>
 
-      {notice && (
-        <p className={`notice ${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}>
-          {notice.text}
-        </p>
-      )}
+      <Notice notice={notice} />
 
       {bookings.error !== undefined ? (
         <p role="alert" className="notice error">
