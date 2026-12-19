@@ -33,3 +33,6 @@ __pycache__/
 # Python Workers (pywrangler)
 python_modules/
 .venv-workers/
+
+# web
+dist/

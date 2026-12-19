@@ -27,7 +27,8 @@ async def _email_from_request(request: Request) -> str:
 
     # ローカル開発だけ、認証を省く。本番の設定に入っていても、ローカルのホスト以外では無視する
     if _setting(env, "DEV_NO_AUTH") == "true" and request.url.hostname in LOCAL_HOSTS:
-        email = _setting(env, "DEV_EMAIL")
+        # 画面の開発で、ロールを切り替えて確かめるために、ヘッダーで別のメールも指定できる
+        email = request.headers.get("X-Dev-Email") or _setting(env, "DEV_EMAIL")
         if email:
             return email.lower()
 

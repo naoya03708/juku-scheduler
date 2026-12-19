@@ -150,3 +150,23 @@ def test_dev_no_auth_needs_the_exact_flag(db, make_env_client):
     db.seed_user("dev@example.com", "Dev", "admin")
     client = make_env_client(DEV_NO_AUTH="1", DEV_EMAIL="dev@example.com")
     assert client.get("/api/me").status_code == 401
+
+
+def test_dev_no_auth_can_switch_user_with_a_header_on_localhost(db, make_env_client):
+    db.seed_user("dev@example.com", "Dev", "admin")
+    db.seed_user("stu@example.com", "Stu", "student")
+    client = make_env_client(DEV_NO_AUTH="true", DEV_EMAIL="dev@example.com")
+    assert client.get("/api/me").json()["role"] == "admin"
+    res = client.get("/api/me", headers={"X-Dev-Email": "stu@example.com"})
+    assert res.json()["role"] == "student"
+
+
+def test_dev_email_header_is_ignored_without_dev_no_auth_or_off_localhost(db, make_env_client):
+    db.seed_user("stu@example.com", "Stu", "student")
+    headers = {"X-Dev-Email": "stu@example.com"}
+    plain = make_env_client()  # DEV_NO_AUTH なし
+    assert plain.get("/api/me", headers=headers).status_code == 401
+    remote = make_env_client(
+        base_url="https://app.example.test", DEV_NO_AUTH="true", DEV_EMAIL="stu@example.com"
+    )
+    assert remote.get("/api/me", headers=headers).status_code == 401
