@@ -1,16 +1,15 @@
 import type { ComponentType } from "react";
 
 import type { Role } from "./api/client";
+import { AdminSettings } from "./pages/admin/AdminSettings";
+import { AdminSubjects } from "./pages/admin/AdminSubjects";
+import { AdminUsers } from "./pages/admin/AdminUsers";
 import { FindLessons } from "./pages/student/FindLessons";
 import { MyBookings } from "./pages/student/MyBookings";
 import { TeacherSlots } from "./pages/teacher/TeacherSlots";
 import { TeacherSubjects } from "./pages/teacher/TeacherSubjects";
 
-export const ROLE_LABEL: Record<Role, string> = {
-  admin: "管理者",
-  teacher: "先生",
-  student: "生徒",
-};
+export { ROLE_LABEL } from "./roles";
 
 export interface NavItem {
   to: string;
@@ -31,8 +30,8 @@ export const NAV: Record<Role, NavItem[]> = {
   ],
   admin: [
     { to: "/", label: "授業枠" },
-    { to: "/users", label: "ユーザー" },
-    { to: "/subjects", label: "科目" },
-    { to: "/settings", label: "設定" },
+    { to: "/users", label: "ユーザー", page: AdminUsers },
+    { to: "/subjects", label: "科目", page: AdminSubjects },
+    { to: "/settings", label: "設定", page: AdminSettings },
   ],
 };

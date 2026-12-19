@@ -412,3 +412,77 @@ input[type="number"] {
 .confirm.start {
   justify-content: flex-start;
 }
+
+/* 管理者の画面 */
+
+input:not([type]),
+input[type="text"],
+input[type="email"],
+input[type="search"] {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.row-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.detail-wide {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.spaced {
+  margin-top: 1rem;
+}
+
+.with-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.with-unit input {
+  width: 6rem;
+}
+
+.subjects-editor {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.subjects-editor legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+
+.subjects-editor > button {
+  justify-self: start;
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+
+.inline-form label.check {
+  flex-direction: row;
+  align-self: flex-end;
+  min-height: 2.5rem;
+}
