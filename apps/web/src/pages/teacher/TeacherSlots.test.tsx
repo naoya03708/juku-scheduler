@@ -162,6 +162,7 @@ describe("TeacherSlots", () => {
       "12/22 から毎週 2 回分の授業枠を作りました。",
     );
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      teacher_id: 2,
       subject_id: 3,
       starts_at: "2026-12-22T09:00:00Z",
       duration_min: 90,
