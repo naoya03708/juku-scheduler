@@ -61,3 +61,12 @@ export function addDays(date: Date, days: number): Date {
 export function hoursBetween(from: Date, to: Date): number {
   return (to.getTime() - from.getTime()) / (60 * 60 * 1000);
 }
+
+/** 入力欄の日本時間の日付（"2026-12-18"）と時刻（"18:00"）を、api の形にする。形が違えば null */
+export function jstInputToApiTime(date: string, time: string): string | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const t = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!d || !t) return null;
+  const utc = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2]));
+  return toApiTime(new Date(utc - JST_OFFSET_MS));
+}

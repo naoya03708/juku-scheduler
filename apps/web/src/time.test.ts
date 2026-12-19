@@ -4,6 +4,7 @@ import {
   formatDate,
   formatTime,
   formatTimeRange,
+  jstInputToApiTime,
   jstDateKey,
   startOfJstWeek,
   toApiTime,
@@ -32,5 +33,17 @@ describe("time", () => {
     ["2026-12-13T14:59:00Z", "2026-12-06T15:00:00.000Z"], // 日曜日の 23:59 は前の週
   ])("finds the Monday of the week of %s", (input, monday) => {
     expect(startOfJstWeek(new Date(input)).toISOString()).toBe(monday);
+  });
+});
+
+describe("jstInputToApiTime", () => {
+  it("converts Japan time inputs to UTC", () => {
+    expect(jstInputToApiTime("2026-12-18", "18:00")).toBe("2026-12-18T09:00:00Z");
+    expect(jstInputToApiTime("2026-12-18", "08:30")).toBe("2026-12-17T23:30:00Z");
+  });
+
+  it("rejects incomplete inputs", () => {
+    expect(jstInputToApiTime("", "18:00")).toBeNull();
+    expect(jstInputToApiTime("2026-12-18", "")).toBeNull();
   });
 });

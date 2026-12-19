@@ -98,6 +98,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   time_conflict: "同じ時間に、別の予約があります。",
   too_late: "キャンセルの期限を過ぎています。",
   not_found: "見つかりませんでした。画面を更新してください。",
+  slot_overlap: "同じ時間に、別の授業枠があります。",
+  subject_not_assigned: "この科目は担当していません。",
+  capacity_below_booked: "予約している人数より、定員を少なくはできません。",
 };
 
 /** 利用者に見せる、日本語のエラーの文 */

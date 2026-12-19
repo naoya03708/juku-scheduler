@@ -3,6 +3,8 @@ import type { ComponentType } from "react";
 import type { Role } from "./api/client";
 import { FindLessons } from "./pages/student/FindLessons";
 import { MyBookings } from "./pages/student/MyBookings";
+import { TeacherSlots } from "./pages/teacher/TeacherSlots";
+import { TeacherSubjects } from "./pages/teacher/TeacherSubjects";
 
 export const ROLE_LABEL: Record<Role, string> = {
   admin: "管理者",
@@ -24,8 +26,8 @@ export const NAV: Record<Role, NavItem[]> = {
     { to: "/bookings", label: "自分の予約", page: MyBookings },
   ],
   teacher: [
-    { to: "/", label: "授業枠" },
-    { to: "/subjects", label: "担当科目" },
+    { to: "/", label: "授業枠", page: TeacherSlots },
+    { to: "/subjects", label: "担当科目", page: TeacherSubjects },
   ],
   admin: [
     { to: "/", label: "授業枠" },
