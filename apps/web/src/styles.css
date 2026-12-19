@@ -99,3 +99,223 @@ body {
   display: block;
   min-width: 16rem;
 }
+
+/* 共通の部品 */
+
+:root {
+  --surface: #ffffff;
+  --ok: #15803d;
+  --warn: #b45309;
+  --danger: #c62828;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #212126;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --danger: #ff7b7b;
+  }
+}
+
+h2 {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 1.3rem;
+}
+
+h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+select {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+button.primary {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  button.primary {
+    color: #10131a;
+  }
+}
+
+button.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.small {
+  font-size: 0.85rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.week-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.week-label {
+  min-width: 7.5rem;
+  text-align: center;
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.25rem 0;
+}
+
+.notice {
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.5rem;
+  border: 1px solid currentColor;
+}
+
+.notice.ok {
+  color: var(--ok);
+}
+
+.notice.error {
+  color: var(--danger);
+}
+
+.cards {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.card-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.9rem;
+}
+
+.card-main .time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.card-action {
+  margin-left: auto;
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.confirm p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--warn);
+  font-size: 0.85rem;
+}
+
+.seats {
+  color: var(--ok);
+  font-size: 0.9rem;
+}
+
+.seats.full {
+  color: var(--warn);
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.85rem;
+  color: var(--accent);
+  text-decoration: none;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+
+.badge.wait {
+  color: var(--warn);
+}
+
+.badge.off {
+  color: var(--muted);
+}
+
+.past {
+  margin-top: 1.25rem;
+}
+
+.past summary {
+  cursor: pointer;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+@media (max-width: 40rem) {
+  .card-action {
+    width: 100%;
+  }
+
+  .card-action > button {
+    width: 100%;
+  }
+}

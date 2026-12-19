@@ -43,8 +43,8 @@ function Shell() {
       </nav>
       <main className="content">
         <Routes>
-          {items.map((item) => (
-            <Route key={item.to} path={item.to} element={<Placeholder title={item.label} />} />
+          {items.map(({ to, label, page: Page }) => (
+            <Route key={to} path={to} element={Page ? <Page /> : <Placeholder title={label} />} />
           ))}
           <Route path="*" element={<Placeholder title="ページが見つかりません" />} />
         </Routes>

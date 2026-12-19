@@ -3,6 +3,10 @@ import type { components } from "./schema";
 // 型は、api の OpenAPI 定義から生成する（`npm run gen:api`）。手で書き直さない
 export type User = components["schemas"]["UserOut"];
 export type Role = User["role"];
+export type Subject = components["schemas"]["SubjectOut"];
+export type Slot = components["schemas"]["SlotOut"];
+export type Booking = components["schemas"]["BookingOut"];
+export type Settings = components["schemas"]["Settings"];
 
 export class ApiError extends Error {
   readonly status: number;
@@ -63,3 +67,44 @@ export const api = {
   put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
   delete: <T>(path: string) => request<T>("DELETE", path),
 };
+
+interface Page<T> {
+  items: T[];
+  next_cursor?: string | number | null;
+}
+
+/** 一覧の API を、次のページがなくなるまで読む */
+export async function fetchAllPages<T>(
+  path: string,
+  params: Record<string, string | number | boolean> = {},
+): Promise<T[]> {
+  const items: T[] = [];
+  let cursor: string | number | null | undefined;
+  do {
+    const query = new URLSearchParams({ limit: "100" });
+    for (const [key, value] of Object.entries(params)) query.set(key, String(value));
+    if (cursor != null) query.set("cursor", String(cursor));
+    const page = await api.get<Page<T>>(`${path}?${query.toString()}`);
+    items.push(...page.items);
+    cursor = page.next_cursor;
+  } while (cursor != null);
+  return items;
+}
+
+const ERROR_MESSAGES: Record<string, string> = {
+  slot_cancelled: "この授業は中止になりました。",
+  slot_started: "この授業は、もう始まっています。",
+  already_booked: "この授業は、すでに予約しています。",
+  time_conflict: "同じ時間に、別の予約があります。",
+  too_late: "キャンセルの期限を過ぎています。",
+  not_found: "見つかりませんでした。画面を更新してください。",
+};
+
+/** 利用者に見せる、日本語のエラーの文 */
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    const message = ERROR_MESSAGES[error.code];
+    if (message) return message;
+  }
+  return "処理できませんでした。しばらくしてから、もう一度お試しください。";
+}

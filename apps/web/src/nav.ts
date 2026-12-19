@@ -1,4 +1,8 @@
+import type { ComponentType } from "react";
+
 import type { Role } from "./api/client";
+import { FindLessons } from "./pages/student/FindLessons";
+import { MyBookings } from "./pages/student/MyBookings";
 
 export const ROLE_LABEL: Record<Role, string> = {
   admin: "管理者",
@@ -9,13 +13,15 @@ export const ROLE_LABEL: Record<Role, string> = {
 export interface NavItem {
   to: string;
   label: string;
+  /** まだ作っていない画面は、省く（「これから作ります」と出す） */
+  page?: ComponentType;
 }
 
 // 役割ごとの画面。中身は、画面ごとの PR で作る
 export const NAV: Record<Role, NavItem[]> = {
   student: [
-    { to: "/", label: "授業を探す" },
-    { to: "/bookings", label: "自分の予約" },
+    { to: "/", label: "授業を探す", page: FindLessons },
+    { to: "/bookings", label: "自分の予約", page: MyBookings },
   ],
   teacher: [
     { to: "/", label: "授業枠" },
