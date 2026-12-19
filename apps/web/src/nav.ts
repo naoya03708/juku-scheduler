@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 
 import type { Role } from "./api/client";
 import { AdminSettings } from "./pages/admin/AdminSettings";
+import { AdminSlots } from "./pages/admin/AdminSlots";
 import { AdminSubjects } from "./pages/admin/AdminSubjects";
 import { AdminUsers } from "./pages/admin/AdminUsers";
 import { FindLessons } from "./pages/student/FindLessons";
@@ -29,7 +30,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { to: "/subjects", label: "担当科目", page: TeacherSubjects },
   ],
   admin: [
-    { to: "/", label: "授業枠" },
+    { to: "/", label: "授業枠", page: AdminSlots },
     { to: "/users", label: "ユーザー", page: AdminUsers },
     { to: "/subjects", label: "科目", page: AdminSubjects },
     { to: "/settings", label: "設定", page: AdminSettings },
