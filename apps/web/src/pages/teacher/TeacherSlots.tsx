@@ -107,7 +107,12 @@ function SlotForm({
   }
 
   return (
-    <form className="panel form" onSubmit={(e) => void submit(e)} aria-label="授業枠を追加">
+    <form
+      className="panel form"
+      noValidate
+      onSubmit={(e) => void submit(e)}
+      aria-label="授業枠を追加"
+    >
       <label>
         科目
         <select
@@ -287,7 +292,7 @@ function SlotDetail({
 
       {editable && (
         <>
-          <form className="inline-form" onSubmit={save} aria-label="授業枠を変更">
+          <form className="inline-form" noValidate onSubmit={save} aria-label="授業枠を変更">
             <label>
               科目
               <select

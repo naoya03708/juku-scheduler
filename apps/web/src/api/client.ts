@@ -101,12 +101,14 @@ const ERROR_MESSAGES: Record<string, string> = {
   slot_overlap: "同じ時間に、別の授業枠があります。",
   subject_not_assigned: "この科目は担当していません。",
   capacity_below_booked: "予約している人数より、定員を少なくはできません。",
+  last_admin: "有効な管理者が 1 人もいなくなるため、変更できません。",
+  already_exists: "同じものが、すでに登録されています。",
 };
 
 /** 利用者に見せる、日本語のエラーの文 */
-export function errorMessage(error: unknown): string {
+export function errorMessage(error: unknown, overrides: Record<string, string> = {}): string {
   if (error instanceof ApiError) {
-    const message = ERROR_MESSAGES[error.code];
+    const message = overrides[error.code] ?? ERROR_MESSAGES[error.code];
     if (message) return message;
   }
   return "処理できませんでした。しばらくしてから、もう一度お試しください。";
