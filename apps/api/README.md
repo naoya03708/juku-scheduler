@@ -9,6 +9,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run pywrangler dev      # http://localhost:8787（ローカルの D1 を使う）
 ```
 
+- `wrangler.jsonc` の `assets` で、画面（`../web/dist`）も同じ Worker から配る。`dist` が無いと起動しないので、先に `apps/web` で `npm run build` しておく。
 - `src/app.py` アプリ本体（Workers に依存しない）。`src/main.py` は Workers のエントリポイント。
 - D1 は `request.scope["env"].DB` で触る。
 - `/api/health`（アプリ）、`/api/health/db`（D1 への疎通）。

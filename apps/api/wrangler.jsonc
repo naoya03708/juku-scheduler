@@ -4,6 +4,17 @@
   "main": "src/main.py",
   "compatibility_date": "2026-12-13",
   "compatibility_flags": ["python_workers"],
+  // 画面（apps/web のビルド結果）も、この Worker が同じホスト名で配る（設計書の 1。CORS と Cookie の跨ぎを避ける）。
+  // /api/* だけを Python に渡し、それ以外は静的ファイル。SPA なので、知らないパスには index.html を返す。
+  // 先に apps/web で npm run build しておく（dist が無いと、wrangler が起動しない）
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // URL は workers.dev だけ。プレビューの URL は Access の保護から漏れるので出さない（infra/modules/app）
+  "workers_dev": true,
+  "preview_urls": false,
   "d1_databases": [
     {
       "binding": "DB",
