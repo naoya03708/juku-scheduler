@@ -35,8 +35,9 @@ uv run pywrangler dev
 利用者の登録は管理者だけができるので、最初の 1 人は、D1 に直接入れる。API トークンは GitHub Secrets だけにあるので、Cloudflare のダッシュボードの D1（`juku-scheduler-dev` など）のコンソールで実行する（メールはリポジトリにも残さない）。
 
 ```sql
-INSERT INTO users (email, name, role, active, created_at)
-VALUES ('<メール>', '<名前>', 'admin', 1, '<UTC の時刻。例: 2026-12-21T00:00:00Z>');
+INSERT INTO users (email, name, role) VALUES ('<メール（小文字）>', '<名前>', 'admin');
 ```
+
+`active` と `created_at` は DB の既定値が入る。メールは小文字だけを受け付ける（大文字が混ざると CHECK で弾かれる）。
 
 Access は、メールで本人確認できた人を誰でも通す（`infra/README.md`）。使えるかどうかは、この `users` で決まる。

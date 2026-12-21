@@ -115,7 +115,10 @@ def test_new_booking_cannot_jump_the_waitlist(w):
     sid = new_slot(w.t1, w.math, capacity=1)
     booked = book(w.s1, sid).json()["id"]
     book(w.s2, sid)
-    w.db.execute("UPDATE bookings SET status = 'cancelled' WHERE id = ?", booked)  # 席だけ空ける
+    w.db.execute(  # 席だけ空ける（キャンセル待ちの繰り上げはしない）
+        "UPDATE bookings SET status = 'cancelled', cancelled_at = '2026-01-01T00:00:00Z' WHERE id = ?",
+        booked,
+    )
     assert book(w.s3, sid).json()["status"] == "waitlisted"
 
 
@@ -180,7 +183,7 @@ def test_unique_index_is_the_last_line_of_defence(w):
     with pytest.raises(sqlite3.IntegrityError):
         w.db.execute(
             "INSERT INTO bookings (slot_id, student_id, status, created_at) "
-            "VALUES (?, 4, 'booked', 'now')",
+            "VALUES (?, 4, 'booked', '2026-01-01T00:00:00Z')",
             sid,
         )
 
