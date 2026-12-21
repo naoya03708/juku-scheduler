@@ -53,7 +53,8 @@ Python Workers は Pyodide 上で動くため、使えるパッケージとバ�
 
 - すべての問い合わせは、ロールに応じて `teacher_id` / `student_id` で絞る。
 - 主要な索引: `slots(teacher_id, starts_at)`、`slots(starts_at)`、`bookings(student_id, status)`、`bookings(slot_id, status)`。
-- スキーマの変更は、`apps/api/migrations/` に新しい番号のファイルを追加する（既存は書き換えない）。
+- スキーマの変更は、`apps/api/migrations/` に新しい番号のファイルを追加する（既存は書き換えない）。例外として、本番の公開前（実データなし）の 2026-12 に、0001〜0003 を一度だけ作り直し、dev の D1 も作り直した。
+- 列の値の形（時刻の形式、メールの小文字、空でない名前、取り消しと取り消し時刻の対応）と作成時刻の既定値は、アプリだけでなく DB の CHECK と DEFAULT でも守る（アプリを通らずに入れた行のため）。
 
 ### 要件の未確定事項の提案
 
