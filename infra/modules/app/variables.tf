@@ -26,3 +26,15 @@ variable "access_session_duration" {
   type        = string
   default     = "24h"
 }
+
+variable "allowed_emails" {
+  description = "Access でログインを許可するメールアドレス（小文字）。infra/secrets.enc.yaml から root.hcl が渡す"
+  type        = list(string)
+  sensitive   = true
+
+  # 空だと誰も入れなくなる。アプリの users と同じく小文字にそろえる
+  validation {
+    condition     = length(var.allowed_emails) > 0 && alltrue([for e in var.allowed_emails : e == lower(e) && strcontains(e, "@")])
+    error_message = "allowed_emails に、小文字のメールアドレスを 1 件以上入れてください（infra/secrets.enc.yaml）。"
+  }
+}

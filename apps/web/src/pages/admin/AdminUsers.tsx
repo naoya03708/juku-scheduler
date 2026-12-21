@@ -36,7 +36,7 @@ function RoleSelect({
   );
 }
 
-/** 利用者を登録する。登録したメールで、ワンタイム PIN でログインできるようになる */
+/** 利用者を登録する。ログインするには、Access の許可リスト（infra/README.md）にもメールを足す */
 function UserForm({
   onCreated,
   onClose,
@@ -99,7 +99,7 @@ function UserForm({
         <RoleSelect value={role} onChange={setRole} />
       </label>
       <p className="muted small form-wide">
-        登録したメールアドレスで、すぐにログインできます（メールに届く確認コードを入力します）。
+        ログインするには、Access の許可リストにも、このメールアドレスを足す必要があります。
       </p>
       {action.error && (
         <p className="notice error form-wide" role="alert">
