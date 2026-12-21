@@ -1,0 +1,65 @@
+# plan と deploy で共通の準備：Terraform、Terragrunt、sops を入れ、秘密の値を復号して環境変数にする。
+# 呼ぶ側の env に CLOUDFLARE_API_TOKEN と SOPS_AGE_KEY（GitHub Secrets）を置く。
+# 復号した値は、ログで伏せ字になるよう ::add-mask:: してから GITHUB_ENV に入れる。
+name: setup-infra
+description: Install the infra tools and load the decrypted settings into the environment
+
+runs:
+  using: composite
+  steps:
+    - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: 1.17.3
+        terraform_wrapper: false
+
+    # Dependabot は見ないので、上げるときは版とチェックサムを手で書き換える（.devcontainer/Dockerfile と ci.yml と揃える）
+    - name: Install Terragrunt and sops
+      shell: bash
+      env:
+        TERRAGRUNT_VERSION: 1.2.4
+        TERRAGRUNT_SHA256: 333353b0cf5de257062f8794028f6dafe3c321782776b3ae8462954afa740bf7 # linux_amd64
+        SOPS_VERSION: 3.13.3
+        SOPS_SHA256: e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b # linux amd64
+      run: |
+        curl -fsSLo terragrunt "https://github.com/gruntwork-io/terragrunt/releases/download/v${TERRAGRUNT_VERSION}/terragrunt_linux_amd64"
+        echo "${TERRAGRUNT_SHA256}  terragrunt" | sha256sum -c -
+        install -m 0755 terragrunt "$RUNNER_TEMP/terragrunt"
+        curl -fsSLo sops "https://github.com/getsops/sops/releases/download/v${SOPS_VERSION}/sops-v${SOPS_VERSION}.linux.amd64"
+        echo "${SOPS_SHA256}  sops" | sha256sum -c -
+        install -m 0755 sops "$RUNNER_TEMP/sops"
+        rm terragrunt sops
+        echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+    - name: Load the encrypted settings
+      shell: bash
+      run: |
+        if [ -z "${SOPS_AGE_KEY:-}" ] || [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+          echo "::error::SOPS_AGE_KEY と CLOUDFLARE_API_TOKEN を GitHub Secrets に登録してください"
+          exit 1
+        fi
+        get() { "$RUNNER_TEMP/sops" decrypt --extract "[\"$1\"]" infra/secrets.enc.yaml; }
+        account_id=$(get cloudflare_account_id)
+        subdomain=$(get workers_subdomain)
+        team_domain=$(get access_team_domain)
+        for value in "$account_id" "$subdomain" "$team_domain"; do
+          echo "::add-mask::$value"
+        done
+        {
+          echo "CLOUDFLARE_ACCOUNT_ID=$account_id"
+          echo "WORKERS_SUBDOMAIN=$subdomain"
+          echo "ACCESS_TEAM_DOMAIN=$team_domain"
+        } >> "$GITHUB_ENV"
+
+    # Terraform の state（R2）に入る鍵。トークンから作る（infra/backend-env.sh）
+    - name: State backend credentials
+      shell: bash
+      run: |
+        export TF_VAR_cloudflare_account_id="$CLOUDFLARE_ACCOUNT_ID"
+        source infra/backend-env.sh
+        echo "::add-mask::$AWS_ACCESS_KEY_ID"
+        echo "::add-mask::$AWS_SECRET_ACCESS_KEY"
+        {
+          echo "AWS_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID"
+          echo "AWS_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY"
+          echo "AWS_ENDPOINT_URL_S3=$AWS_ENDPOINT_URL_S3"
+        } >> "$GITHUB_ENV"

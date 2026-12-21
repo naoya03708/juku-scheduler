@@ -1,0 +1,158 @@
+# Cloudflare への反映。
+#   PR：           dev と prod の terragrunt plan を、PR のコメントに出す（反映はしない）
+#   main への push：dev に apply → D1 のマイグレーション → Worker のデプロイ → Access がかかっているかの確認
+#   手動（workflow_dispatch）：prod（または dev）に同じことをする
+# 秘密の値は GitHub Secrets の CLOUDFLARE_API_TOKEN と SOPS_AGE_KEY だけ。ほかは infra/secrets.enc.yaml（sops）
+name: deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 反映する環境
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions:
+  contents: read
+
+# PR の plan は新しいものだけ残す。apply とデプロイは、途中で止めずに 1 つずつ行う
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('plan-{0}', github.ref) || 'apply' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+
+jobs:
+  plan:
+    # fork からの PR には Secrets を渡さない（ここでは使わない）
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-infra
+      - name: terragrunt plan (dev, prod)
+        id: plan
+        working-directory: infra
+        run: |
+          status=0
+          for env in dev prod; do
+            (cd "live/$env" && terragrunt plan -no-color -lock=false --non-interactive --log-level error) \
+              > "$RUNNER_TEMP/plan-$env.txt" 2>&1 || status=1
+          done
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      # 公開リポジトリのコメントになるので、秘密の値が出力に混ざっていたら伏せる（::add-mask:: はログにしか効かない）
+      - name: Comment the plan on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          redact() { sed -e "s/${CLOUDFLARE_ACCOUNT_ID}/***/g" -e "s/${WORKERS_SUBDOMAIN}/***/g" -e "s/${ACCESS_TEAM_DOMAIN}/***/g" "$1"; }
+          {
+            echo "<!-- terragrunt-plan -->"
+            echo "### terragrunt plan (${HEAD_SHA::7})"
+            for env in dev prod; do
+              echo "<details><summary>${env}</summary>"
+              echo
+              echo '```'
+              redact "$RUNNER_TEMP/plan-$env.txt" | tail -c 30000
+              echo '```'
+              echo "</details>"
+            done
+          } > "$RUNNER_TEMP/comment.md"
+          gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment.md" --edit-last --create-if-none
+      - if: steps.plan.outputs.status != '0'
+        run: |
+          echo "::error::terragrunt plan が失敗しました（PR のコメントを見てください）"
+          exit 1
+
+  deploy:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    # prod の環境には、GitHub の設定で承認者を付けておく
+    environment: ${{ inputs.environment || 'dev' }}
+    env:
+      DEPLOY_ENV: ${{ inputs.environment || 'dev' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+      # Dependabot は見ないので、上げるときは版とチェックサムを手で書き換える（ci.yml と揃える）
+      UV_VERSION: 0.13.14
+      UV_SHA256: 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595 # x86_64-unknown-linux-gnu
+      WRANGLER_VERSION: 4.176.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-infra
+
+      # Access と D1 を先に作る（Worker を出す前に、ログインの保護を掛けておく）
+      - name: terragrunt apply
+        working-directory: infra/live/${{ env.DEPLOY_ENV }}
+        run: |
+          terragrunt apply -auto-approve -no-color --non-interactive --log-level error
+          d1_id=$(terragrunt output -raw --non-interactive --log-level error d1_database_id)
+          aud=$(terragrunt output -raw --non-interactive --log-level error access_aud)
+          echo "::add-mask::$aud"
+          { echo "D1_DATABASE_ID=$d1_id"; echo "ACCESS_AUD=$aud"; } >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Build the web app
+        working-directory: apps/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Install uv
+        run: |
+          curl -fsSLo uv.tar.gz "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${UV_SHA256}  uv.tar.gz" | sha256sum -c -
+          tar xzf uv.tar.gz -C "$RUNNER_TEMP" --strip-components=1 uv-x86_64-unknown-linux-gnu/uv
+          rm uv.tar.gz
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      # D1 の ID は、この作業コピーの wrangler.jsonc にだけ差し込む（リポジトリには仮の値のまま）
+      - name: D1 migrations
+        working-directory: apps/api
+        run: |
+          sed -i "s/00000000-0000-0000-0000-000000000000/${D1_DATABASE_ID}/" wrangler.jsonc
+          npx --yes "wrangler@${WRANGLER_VERSION}" d1 migrations apply DB --remote --env "$DEPLOY_ENV"
+
+      - name: Deploy the worker
+        working-directory: apps/api
+        run: |
+          uv sync --locked
+          uv run pywrangler deploy --env "$DEPLOY_ENV" \
+            --var "ACCESS_TEAM_DOMAIN:${ACCESS_TEAM_DOMAIN}" \
+            --var "ACCESS_AUD:${ACCESS_AUD}"
+
+      # ログインしていない要求が、アプリに届かずに Access のログインへ回されることを確かめる
+      - name: Check that Access protects the app
+        run: |
+          url="https://juku-scheduler-${DEPLOY_ENV}.${WORKERS_SUBDOMAIN}.workers.dev/api/health"
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$url" || true)
+            location=$(curl -s -o /dev/null -w "%{redirect_url}" --max-time 20 "$url" || true)
+            echo "attempt $i: $code"
+            if [ "$code" = "302" ] && [[ "$location" == *"cloudflareaccess.com"* ]]; then
+              echo "Access にリダイレクトされました"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::ログインしていない要求が、Access のログインに回されませんでした"
+          exit 1
