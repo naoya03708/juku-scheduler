@@ -1,30 +1,36 @@
 # infra
 
-Cloudflare の D1 と Access を、Terragrunt + Terraform で管理する。Worker のコード本体は wrangler でデプロイする（ここには含めない）。
+Cloudflare の D1 と Access を、Terragrunt + Terraform で管理する。Worker のコード本体は wrangler でデプロイする（ここには含めない）。反映は CI（`.github/workflows/deploy.yml`）が行う。
 
 ## 構成
 
 | パス | 内容 |
 | --- | --- |
-| `root.hcl` | backend（R2 の S3 互換）と provider。全環境で共通。state のキーは環境のパスから作る |
+| `root.hcl` | backend（R2 の S3 互換）と provider、暗号化した設定の読み込み。全環境で共通。state のキーは環境のパスから作る |
 | `modules/app/` | 1 環境ぶんのリソース（D1、Access のポリシーとアプリケーション） |
 | `live/dev/`、`live/prod/` | 環境ごとの設定（Worker の名前だけ）。`modules/app` を使う |
+| `secrets.enc.yaml` | アカウント ID などを sops（age）で暗号化したもの |
 | `backend-env.sh` | state の R2 に入るための環境変数を、API トークンから作る |
 
-環境は Worker の名前で分ける（`juku-scheduler-dev`、`juku-scheduler-prod`）。独自ドメインは使わず、`workers.dev` の URL を使う。
+環境は Worker の名前で分ける（`juku-scheduler-dev`、`juku-scheduler-prod`。`apps/api/wrangler.jsonc` の `env` と揃える）。独自ドメインは使わず、`workers.dev` の URL を使う。
 
-## リポジトリに書かない値
+## ログイン（Access）
 
-公開リポジトリなので、次の値はファイルに書かず、環境変数で渡す（CI では GitHub Secrets）。
+Access は「メールで本人確認できた人」なら誰でも通す（`everyone`）。使えるかどうかは、アプリが `users` の登録と有効・無効で決める（未登録・無効は API が 403）。なので、生徒・先生の追加は、管理者の画面で登録するだけでよい（Terraform の変更は要らない）。登録していない人も、ログインの手前（ワンタイム PIN の入力）までは進めるが、中身は見えない。
 
-| 環境変数 | 中身 |
+## 秘密の値
+
+公開リポジトリなので、次の値は平文で書かない。
+
+| 置き場所 | 中身 |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | API トークン（権限は下記） |
-| `TF_VAR_cloudflare_account_id` | アカウント ID |
-| `TF_VAR_workers_subdomain` | `workers.dev` のサブドメイン |
-| `TF_VAR_allowed_emails` | Access でログインを許可するメール（JSON の配列。例: `["a@example.com"]`） |
+| GitHub Secrets `CLOUDFLARE_API_TOKEN` | API トークン（権限は下記） |
+| GitHub Secrets `SOPS_AGE_KEY` | `secrets.enc.yaml` を復号する age の秘密鍵 |
+| `secrets.enc.yaml`（sops で暗号化してコミット） | `cloudflare_account_id`、`workers_subdomain`（`<これ>.workers.dev`）、`access_team_domain`（`<チーム>.cloudflareaccess.com`） |
 
-これらの変数は `sensitive` で、plan の出力にも値は出ない。`app_url` などサブドメインを含む出力も `sensitive`。
+- 手元での復号の鍵は `~/.config/sops/age/keys.txt`（devcontainer のボリュームに残る）。鍵は、パスワードマネージャーなど別の場所にも控えておく。失くすと、`secrets.enc.yaml` を作り直すことになる。
+- 値を変えるときは `sops edit infra/secrets.enc.yaml`。暗号化の宛先（公開鍵）は、リポジトリ直下の `.sops.yaml`。
+- 変数は `sensitive` で、plan の出力にも値は出ない。CI は、PR のコメントに出す前に、これらの値を伏せ字にする。
 
 ### API トークンの権限
 
@@ -32,23 +38,32 @@ Workers Scripts: Edit、D1: Edit、Access: Apps and Policies: Edit、Workers R2 
 
 ## 事前の手作業（1 回だけ）
 
-state を置く R2 のバケット `juku-scheduler-tfstate` を、Cloudflare のダッシュボードで作る。Terraform の state の置き場なので、Terraform 自身では作れない。
+- state を置く R2 のバケット `juku-scheduler-tfstate` を、Cloudflare のダッシュボードで作る（Terraform の state の置き場なので、Terraform 自身では作れない）。
+- 最初の管理者を D1 に入れる（利用者の登録は管理者しかできないため）。デプロイのあと、Cloudflare のダッシュボードの D1 のコンソールで、`apps/api/README.md` の INSERT 文を実行する。
 
-## 使い方
+## CI（`.github/workflows/deploy.yml`）
+
+| きっかけ | すること |
+| --- | --- |
+| PR | dev と prod の `terragrunt plan` を、PR のコメントに出す |
+| `main` への push | dev に `apply` → D1 のマイグレーション → Worker のデプロイ → Access がかかっているかの確認 |
+| 手動（workflow_dispatch） | 選んだ環境（prod など）に、同じことをする |
+
+`apply` は外部への反映なので、PR に出た plan を確かめてからマージする。prod の GitHub の環境（Environments）には、承認者を付けておく。
+
+## 手元で使うとき
+
+API トークンは GitHub Secrets だけに置くので、普段は CI に任せる。手元で確かめるのは、バックエンドなしの検証まで。
 
 ```sh
 cd infra/live/dev
-source ../../backend-env.sh   # R2 の鍵を環境変数に入れる
-terragrunt init
-terragrunt plan
-terragrunt apply              # 実行前に plan の結果を確認する
+terragrunt init -backend=false
+terragrunt validate
 ```
 
-全環境をまとめて確認するときは、`infra/` で `terragrunt run --all plan`。
-
-`apply` は外部への反映なので、実行前に plan を確認する。CI ができたら、PR で plan をコメントに出し、`main` で apply する。
+全環境をまとめて確認するときは、`infra/` で `terragrunt run --all validate`。
 
 ## 検証済み・未検証
 
-- 検証済み: `terraform fmt`、`terragrunt hcl fmt --check`、`terragrunt init -backend=false` と `validate`（dev と prod）。
-- 未検証: R2 の backend への接続、`plan` と `apply`（トークンと R2 のバケットが必要）。Access のログイン方法（ワンタイム PIN など）が、アカウントで有効になっているか。
+- 検証済み: `terraform fmt`、`terragrunt hcl fmt --check`、tflint、`terragrunt init -backend=false` と `validate`（dev と prod）。
+- 未検証: CI の流れ（plan、apply、デプロイ）は、PR の plan と main での実行で初めて確かめる。Access のログイン方法（ワンタイム PIN）が、アカウントで有効になっているか。

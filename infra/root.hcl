@@ -43,6 +43,14 @@ generate "provider" {
   EOF
 }
 
-# 全環境に共通の入力。アカウント ID と workers.dev のサブドメインは、
-# リポジトリに書かず、環境変数 TF_VAR_cloudflare_account_id / TF_VAR_workers_subdomain で渡す。
-inputs = {}
+# アカウント ID と workers.dev のサブドメインは、sops（age）で暗号化した secrets.enc.yaml に置く。
+# 復号の鍵は、手元では ~/.config/sops/age/keys.txt、CI では GitHub Secrets の SOPS_AGE_KEY。
+# 鍵が無いとき（CI の validate など）は空にして、環境変数 TF_VAR_* の値を使う。
+locals {
+  secrets = try(yamldecode(sops_decrypt_file("${get_parent_terragrunt_dir()}/secrets.enc.yaml")), {})
+}
+
+inputs = {
+  for key in ["cloudflare_account_id", "workers_subdomain"] : key => local.secrets[key]
+  if contains(keys(local.secrets), key)
+}

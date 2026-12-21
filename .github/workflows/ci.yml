@@ -75,10 +75,9 @@ jobs:
       TERRAGRUNT_SHA256: 333353b0cf5de257062f8794028f6dafe3c321782776b3ae8462954afa740bf7 # linux_amd64
       TFLINT_VERSION: 0.66.0
       TFLINT_SHA256: 22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e # linux_amd64
-      # validate に必要な変数のダミー値（実際の値は Secrets に置く。ここには書かない）
+      # validate に必要な変数のダミー値（実際の値は infra/secrets.enc.yaml に暗号化。ここには書かない）
       TF_VAR_cloudflare_account_id: dummy
       TF_VAR_workers_subdomain: dummy
-      TF_VAR_allowed_emails: '["dummy@example.com"]'
       TF_IN_AUTOMATION: "1"
       TF_INPUT: "0"
     steps:
