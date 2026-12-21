@@ -40,4 +40,4 @@ INSERT INTO users (email, name, role) VALUES ('<メール（小文字）>', '<�
 
 `active` と `created_at` は DB の既定値が入る。メールは小文字だけを受け付ける（大文字が混ざると CHECK で弾かれる）。
 
-Access は、メールで本人確認できた人を誰でも通す（`infra/README.md`）。使えるかどうかは、この `users` で決まる。
+Access は、`infra/secrets.enc.yaml` の `allowed_emails` に載せたメールだけを通す（`infra/README.md`）。そのうえで、この `users` に登録された有効な人だけが使える。最初の管理者のメールも、`allowed_emails` に入れておく。

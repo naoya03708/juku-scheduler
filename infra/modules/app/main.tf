@@ -22,21 +22,23 @@ resource "cloudflare_d1_database" "main" {
   }
 }
 
-# Access は「メールで本人確認できた人」なら誰でも通す（ワンタイム PIN など）。
-# 使えるかどうかは、アプリが users の登録と有効・無効で決める（未登録・無効は API が 403）。
-# こうすると、生徒・先生の追加は管理者の画面だけで済み、Terraform の変更が要らない。
+# Access は、allowed_emails に載せたメールだけを通す（試用の段階なので、Access の利用者をむやみに増やさない）。
+# 使えるかどうかは、さらにアプリが users の登録と有効・無効で決める（未登録・無効は API が 403）。
+# 人を足すときは、infra/secrets.enc.yaml の allowed_emails と、アプリの users の両方に足す。
 resource "cloudflare_zero_trust_access_policy" "members" {
   account_id = var.cloudflare_account_id
   name       = "${var.worker_name} members"
   decision   = "allow"
 
   include = [
-    { everyone = {} },
+    for email in var.allowed_emails : {
+      email = { email = email }
+    }
   ]
 }
 
 # Worker の workers.dev の URL 全体を Access で保護する。
-# ログイン方法は、アカウントで有効なもの（ワンタイム PIN など）を使う。
+# ログイン方法は、アカウントで有効なもの（Google など）を使う。
 # preview_urls は wrangler 側で無効にする（Access の保護から漏れるため）。
 resource "cloudflare_zero_trust_access_application" "app" {
   account_id       = var.cloudflare_account_id

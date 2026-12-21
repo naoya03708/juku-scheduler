@@ -1,4 +1,4 @@
-# infra
+`access_team_domain`（`<チーム>.cloudflareaccess.com`）、`allowed_emails`（Access で許可するメール） |# infra
 
 Cloudflare の D1 と Access を、Terragrunt + Terraform で管理する。Worker のコード本体は wrangler でデプロイする（ここには含めない）。反映は CI（`.github/workflows/deploy.yml`）が行う。
 
@@ -16,7 +16,14 @@ Cloudflare の D1 と Access を、Terragrunt + Terraform で管理する。Work
 
 ## ログイン（Access）
 
-Access は「メールで本人確認できた人」なら誰でも通す（`everyone`）。使えるかどうかは、アプリが `users` の登録と有効・無効で決める（未登録・無効は API が 403）。なので、生徒・先生の追加は、管理者の画面で登録するだけでよい（Terraform の変更は要らない）。登録していない人も、ログインの手前（ワンタイム PIN の入力）までは進めるが、中身は見えない。
+Access は、`secrets.enc.yaml` の `allowed_emails` に載せたメールだけを通す（試用の段階なので、Access の利用者をむやみに増やさない）。そのうえで、アプリが `users` の登録と有効・無効で使えるかを決める（未登録・無効は API が 403）。
+
+人を足すときは、両方に足す。
+
+1. `sops edit infra/secrets.enc.yaml` で `allowed_emails`（小文字のメールの配列）に足し、PR を出す。PR の plan で、Access のポリシーだけが変わることを確かめてからマージする（dev は main で、prod は手動の deploy で反映）
+2. アプリの管理者の画面で、利用者として登録する
+
+`allowed_emails` は dev と prod で共通。空や大文字が混ざると、plan が止まる。ログイン方法は、Zero Trust で有効にしたもの（今は Google）。
 
 ## 秘密の値
 
@@ -66,4 +73,4 @@ terragrunt validate
 ## 検証済み・未検証
 
 - 検証済み: `terraform fmt`、`terragrunt hcl fmt --check`、tflint、`terragrunt init -backend=false` と `validate`（dev と prod）。
-- 未検証: CI の流れ（plan、apply、デプロイ）は、PR の plan と main での実行で初めて確かめる。Access のログイン方法（ワンタイム PIN）が、アカウントで有効になっているか。
+- 未検証: CI の流れ（plan、apply、デプロイ）は、PR の plan と main での実行で初めて確かめる。Google アカウントのない人のログイン（One-time PIN は未設定）。
