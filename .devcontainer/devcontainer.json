@@ -18,7 +18,9 @@
     // コンテナを作り直してもログイン状態を残す
     "source=juku-scheduler-gh,target=/home/node/.config/gh,type=volume",
     "source=juku-scheduler-wrangler,target=/home/node/.config/.wrangler,type=volume",
-    "source=juku-scheduler-claude,target=/home/node/.claude,type=volume"
+    "source=juku-scheduler-claude,target=/home/node/.claude,type=volume",
+    // sops の復号の鍵（age）。作り直しても残す（鍵は別の場所にも控えておく）
+    "source=juku-scheduler-sops,target=/home/node/.config/sops,type=volume"
   ],
   "containerEnv": {
     // wrangler の匿名利用統計を送らない

@@ -32,11 +32,11 @@ uv run pywrangler dev
 
 ### 最初の管理者（本番・dev 環境）
 
-利用者の登録は管理者だけができるので、最初の 1 人は、D1 に直接入れる（メールはリポジトリにもコマンド履歴の共有先にも残さない）。
+利用者の登録は管理者だけができるので、最初の 1 人は、D1 に直接入れる。API トークンは GitHub Secrets だけにあるので、Cloudflare のダッシュボードの D1（`juku-scheduler-dev` など）のコンソールで実行する（メールはリポジトリにも残さない）。
 
-```sh
-npx wrangler d1 execute DB --remote --command \
-  "INSERT INTO users (email, name, role, active, created_at) VALUES ('<メール>', '<名前>', 'admin', 1, '<UTC の時刻>')"
+```sql
+INSERT INTO users (email, name, role, active, created_at)
+VALUES ('<メール>', '<名前>', 'admin', 1, '<UTC の時刻。例: 2026-12-21T00:00:00Z>');
 ```
 
-Access の許可リスト（`allowed_emails`）にも、同じメールが入っている必要がある。
+Access は、メールで本人確認できた人を誰でも通す（`infra/README.md`）。使えるかどうかは、この `users` で決まる。

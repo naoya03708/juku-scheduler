@@ -36,7 +36,7 @@ function RoleSelect({
   );
 }
 
-/** 利用者を登録する。ログインは Cloudflare Access なので、メールは Access の許可リストにも要る */
+/** 利用者を登録する。登録したメールで、ワンタイム PIN でログインできるようになる */
 function UserForm({
   onCreated,
   onClose,
@@ -99,8 +99,7 @@ function UserForm({
         <RoleSelect value={role} onChange={setRole} />
       </label>
       <p className="muted small form-wide">
-        ログインには、このメールアドレスが Cloudflare Access
-        の許可リストにも入っている必要があります。
+        登録したメールアドレスで、すぐにログインできます（メールに届く確認コードを入力します）。
       </p>
       {action.error && (
         <p className="notice error form-wide" role="alert">

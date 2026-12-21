@@ -22,25 +22,17 @@ resource "cloudflare_d1_database" "main" {
   }
 }
 
-# ログインを許可するメール。初期メンバー（管理者）だけを入れる。
-# 生徒・先生の追加の仕組みは、認証と権限の段階で決める。
+# Access は「メールで本人確認できた人」なら誰でも通す（ワンタイム PIN など）。
+# 使えるかどうかは、アプリが users の登録と有効・無効で決める（未登録・無効は API が 403）。
+# こうすると、生徒・先生の追加は管理者の画面だけで済み、Terraform の変更が要らない。
 resource "cloudflare_zero_trust_access_policy" "members" {
   account_id = var.cloudflare_account_id
   name       = "${var.worker_name} members"
   decision   = "allow"
 
   include = [
-    for email in var.allowed_emails : {
-      email = { email = email }
-    }
+    { everyone = {} },
   ]
-
-  lifecycle {
-    precondition {
-      condition     = length(var.allowed_emails) > 0
-      error_message = "allowed_emails を 1 件以上指定してください。"
-    }
-  }
 }
 
 # Worker の workers.dev の URL 全体を Access で保護する。

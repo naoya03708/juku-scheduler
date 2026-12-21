@@ -1,0 +1,6 @@
+# sops の暗号化の設定。infra/secrets.enc.yaml を age で暗号化する。
+# 復号の鍵（秘密鍵）は、手元では ~/.config/sops/age/keys.txt、CI では GitHub Secrets の SOPS_AGE_KEY。
+# 鍵を足す・替えるときは、ここの公開鍵を書き換えて `sops updatekeys infra/secrets.enc.yaml`
+creation_rules:
+  - path_regex: ^infra/secrets\.enc\.yaml$
+    age: age1v6gw909wcxp5ujrpwydeqcrpk2t0v2xc2yj6j6q8srpaqklqu3jqun3xxu
