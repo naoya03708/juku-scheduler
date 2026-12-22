@@ -360,6 +360,7 @@
           "name": {
             "maxLength": 50,
             "minLength": 1,
+            "pattern": "\\S",
             "title": "Name",
             "type": "string"
           }
@@ -411,6 +412,7 @@
               {
                 "maxLength": 50,
                 "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               {
@@ -451,6 +453,7 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
+            "pattern": "\\S",
             "title": "Name",
             "type": "string"
           },
@@ -556,6 +559,7 @@
               {
                 "maxLength": 100,
                 "minLength": 1,
+                "pattern": "\\S",
                 "type": "string"
               },
               {

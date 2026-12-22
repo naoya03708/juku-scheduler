@@ -25,11 +25,11 @@ class SubjectOut(BaseModel):
 
 
 class SubjectCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=50)
+    name: str = Field(min_length=1, max_length=50, pattern=r"\S")
 
 
 class SubjectUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=50)
+    name: str | None = Field(default=None, min_length=1, max_length=50, pattern=r"\S")
     active: bool | None = None
 
 
