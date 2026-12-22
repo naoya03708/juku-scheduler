@@ -37,6 +37,7 @@ def test_duplicate_email_is_409_regardless_of_case(as_user):
         {**NEW, "email": "not-an-email"},
         {**NEW, "role": "owner"},
         {**NEW, "name": ""},
+        {**NEW, "name": "   "},  # DB の CHECK（空白だけの名前は不可）と同じ判定を、先に 422 で返す
         {"email": "a@example.com"},
     ],
 )
