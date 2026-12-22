@@ -81,4 +81,12 @@ describe("api client", () => {
     );
     expect(errorMessage(new Error("network"))).toMatch(/もう一度/);
   });
+
+  it("names the fields of an invalid request", () => {
+    const invalid = (message: string) => new ApiError(422, "invalid_request", message);
+    expect(errorMessage(invalid("invalid fields: email, name"))).toBe(
+      "入力の内容を確かめてください（メールアドレス、名前）。",
+    );
+    expect(errorMessage(invalid("invalid fields: body"))).toBe("入力の内容を確かめてください。");
+  });
 });

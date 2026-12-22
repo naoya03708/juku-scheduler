@@ -105,9 +105,42 @@ const ERROR_MESSAGES: Record<string, string> = {
   already_exists: "同じものが、すでに登録されています。",
 };
 
+/** invalid_request の message（"invalid fields: email, name"）に出る項目の名前 */
+const FIELD_LABELS: Partial<Record<string, string>> = {
+  email: "メールアドレス",
+  name: "名前",
+  role: "ロール",
+  capacity: "定員",
+  starts_at: "開始の日時",
+  duration_min: "時間",
+  repeat_weeks: "繰り返し",
+  subject_id: "科目",
+  subject_ids: "担当科目",
+  teacher_id: "先生",
+  student_id: "生徒",
+  slot_id: "授業",
+  cancel_deadline_hours: "キャンセルの期限",
+};
+
+/** 入力の形が合わなかった項目を、日本語で示す（値そのものは API が返さない） */
+function invalidRequestMessage(message: string): string {
+  const labels = message
+    .replace(/^invalid fields:\s*/, "")
+    .split(",")
+    .map((field) => FIELD_LABELS[field.trim()])
+    .filter((label): label is string => label !== undefined);
+  const unique = [...new Set(labels)];
+  return unique.length > 0
+    ? `入力の内容を確かめてください（${unique.join("、")}）。`
+    : "入力の内容を確かめてください。";
+}
+
 /** 利用者に見せる、日本語のエラーの文 */
 export function errorMessage(error: unknown, overrides: Record<string, string> = {}): string {
   if (error instanceof ApiError) {
+    if (error.code === "invalid_request" && !(error.code in overrides)) {
+      return invalidRequestMessage(error.message);
+    }
     const message = overrides[error.code] ?? ERROR_MESSAGES[error.code];
     if (message) return message;
   }
