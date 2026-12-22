@@ -15,6 +15,9 @@
   // URL は workers.dev だけ。プレビューの URL は Access の保護から漏れるので出さない（infra/modules/app）
   "workers_dev": true,
   "preview_urls": false,
+  // Workers Logs（ダッシュボードの Worker → Logs で見る。無料枠は 1 日 20 万件、保存は 3 日）。
+  // 500 や、CPU の上限で止まった要求の原因を追うため。環境ごとにも書く
+  "observability": { "enabled": true },
   "d1_databases": [
     {
       "binding": "DB",
@@ -34,6 +37,7 @@
       "name": "juku-scheduler-dev",
       "workers_dev": true,
       "preview_urls": false,
+      "observability": { "enabled": true },
       "assets": {
         "directory": "../web/dist",
         "not_found_handling": "single-page-application",
@@ -52,6 +56,7 @@
       "name": "juku-scheduler-prod",
       "workers_dev": true,
       "preview_urls": false,
+      "observability": { "enabled": true },
       "assets": {
         "directory": "../web/dist",
         "not_found_handling": "single-page-application",
