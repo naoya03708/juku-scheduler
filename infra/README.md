@@ -72,5 +72,5 @@ terragrunt validate
 
 ## 検証済み・未検証
 
-- 検証済み: `terraform fmt`、`terragrunt hcl fmt --check`、tflint、`terragrunt init -backend=false` と `validate`（dev と prod）。
-- 未検証: CI の流れ（plan、apply、デプロイ）は、PR の plan と main での実行で初めて確かめる。Google アカウントのない人のログイン（One-time PIN は未設定）。
+- 検証済み: `terraform fmt`、`terragrunt hcl fmt --check`、tflint、`terragrunt init -backend=false` と `validate`（dev と prod）。CI の plan（PR）、main からの dev への apply とデプロイ、手動の prod への apply とデプロイ（2026-12）。
+- 未検証: Google アカウントのない人のログイン（One-time PIN は未設定）。許可リストにないメールが Access で止まること。
