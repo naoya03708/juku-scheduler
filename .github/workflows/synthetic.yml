@@ -1,0 +1,78 @@
+# 合成チェック：本番と同じ経路で、dev と prod が動いているかを毎日確かめる（docs/design.md の §8 の 9）。
+#   1. ログインしていない要求が、Access のログインに回されること（302）
+#   2. サービストークンで Access を通り、/api/health/db が 200 を返すこと（Worker、Python、D1 が応える）
+# 失敗すると、GitHub がワークフローの失敗を知らせる（通知の設定による）。
+# サービストークンは Terraform が作り、値は state の output から読む（GitHub Secrets には置かない）。
+# 公開リポジトリで 60 日間コミットがないと、GitHub が schedule を止める。止まったら Actions の画面で有効にし直す。
+name: synthetic
+
+on:
+  schedule:
+    - cron: "0 22 * * *" # 毎日 7:00（日本時間）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # prod の environment（承認が要る）は使わない。読むだけで、何も反映しない
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dev, prod]
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-infra
+
+      - name: Read the service token
+        working-directory: infra/live/${{ matrix.target }}
+        run: |
+          if ! id=$(terragrunt output -raw --non-interactive --log-level error check_client_id 2>/dev/null) \
+            || ! secret=$(terragrunt output -raw --non-interactive --log-level error check_client_secret 2>/dev/null); then
+            echo "::error::サービストークンの output がありません（${TARGET} に未反映。prod は手動の deploy で反映する）"
+            exit 1
+          fi
+          echo "::add-mask::$id"
+          echo "::add-mask::$secret"
+          { echo "CHECK_CLIENT_ID=$id"; echo "CHECK_CLIENT_SECRET=$secret"; } >> "$GITHUB_ENV"
+
+      - name: Check that Access protects the app
+        run: |
+          url="https://juku-scheduler-${TARGET}.${WORKERS_SUBDOMAIN}.workers.dev/api/health"
+          read -r code location < <(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" --max-time 20 "$url" || echo "000 -")
+          echo "status: $code"
+          if [ "$code" != "302" ] || [[ "$location" != *"cloudflareaccess.com"* ]]; then
+            echo "::error::ログインしていない要求が、Access のログインに回されませんでした（${code}）"
+            exit 1
+          fi
+
+      # 1 回目の失敗は、しばらく使われていない Worker の起動の遅れのこともあるので、注意として残してから 2 回まで試し直す
+      - name: Check that the API and D1 respond
+        run: |
+          url="https://juku-scheduler-${TARGET}.${WORKERS_SUBDOMAIN}.workers.dev/api/health/db"
+          for i in 1 2 3; do
+            body=$(mktemp)
+            read -r code seconds < <(curl -s -o "$body" -w "%{http_code} %{time_total}" --max-time 30 \
+              -H "CF-Access-Client-Id: ${CHECK_CLIENT_ID}" \
+              -H "CF-Access-Client-Secret: ${CHECK_CLIENT_SECRET}" \
+              "$url" || echo "000 0")
+            echo "attempt $i: ${code} in ${seconds}s"
+            if [ "$code" = "200" ] && jq -e '.status == "ok" and .db.ok == 1' "$body" >/dev/null; then
+              exit 0
+            fi
+            echo "::warning::attempt $i: ${code}（${TARGET}）"
+            sleep 20
+          done
+          echo "::error::API が応えませんでした（${TARGET}）。ダッシュボードの Worker → Observability で、この時刻のログを見る"
+          exit 1

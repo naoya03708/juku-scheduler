@@ -14,3 +14,15 @@ output "app_url" {
   value       = "https://${local.app_domain}"
   sensitive   = true
 }
+
+output "check_client_id" {
+  description = "合成チェックのサービストークンの ID（CF-Access-Client-Id）。合成チェックの CI が state から読む"
+  value       = cloudflare_zero_trust_access_service_token.check.client_id
+  sensitive   = true
+}
+
+output "check_client_secret" {
+  description = "合成チェックのサービストークンの秘密（CF-Access-Client-Secret）。合成チェックの CI が state から読む"
+  value       = cloudflare_zero_trust_access_service_token.check.client_secret
+  sensitive   = true
+}
