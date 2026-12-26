@@ -50,6 +50,7 @@ cd apps/web && npm install && npm run dev
 | PR | api・web・infra の検査、秘密情報と脆弱性の検査。dev と prod の `terragrunt plan` を PR のコメントに出す |
 | main への push | dev に apply → D1 のマイグレーション → Worker のデプロイ → Access がかかっているかの確認 |
 | 手動（Actions の deploy、`prod` を選ぶ） | prod に同じことをする。GitHub の environment `prod` で承認するまで止まる |
+| 毎日 7:00（日本時間）。Actions の synthetic | dev と prod の合成チェック（下の「合成チェック」） |
 
 - `prod` には main（保護されたブランチ）からしかデプロイできない。
 - `infra/` を変える PR では、PR に出た plan を確かめてからマージする。
@@ -72,6 +73,19 @@ cd apps/web && npm install && npm run dev
 ```sql
 INSERT INTO users (email, name, role) VALUES ('<メール（小文字）>', '<名前>', 'admin');
 ```
+
+### 合成チェック
+
+`.github/workflows/synthetic.yml` が、毎日 dev と prod を確かめる。手動でも実行できる。
+
+1. ログインしていない要求が、Access のログインに回されること
+2. Access のサービストークンで Access を通り、`/api/health/db` が 200 を返すこと（Worker、Python、D1 が応える）
+
+失敗すると、GitHub がワークフローの失敗を知らせる。1 回目だけ失敗して試し直しで通ったときは、ジョブは成功のまま、注意（warning）が残る。Worker の起動の遅れを見るために残している。
+
+- サービストークンは Terraform が作り（1 年で切れる）、合成チェックは state の output から値を読む。GitHub Secrets には置かない。トークンで入れても、API はメールのない JWT を 401 で弾くので、届くのは認証の要らない `/api/health` と `/api/health/db` だけ。
+- トークンが切れたら、`infra/modules/app/main.tf` の `client_secret_version` を上げて作り直す。
+- 公開リポジトリで 60 日間コミットがないと、GitHub が schedule を止める。止まったら、Actions の画面で有効にし直す。
 
 ### ログ
 
@@ -96,6 +110,5 @@ INSERT INTO users (email, name, role) VALUES ('<メール（小文字）>', '<�
 - **Cloudflare 上の D1 での同時実行**：同時の要求は、ローカルの D1（1 つのプロセス）でだけ試した。
 - **本物の Access での細かい動き**：生徒・先生のロールで、Cloudflare 上で一通り操作すること。許可リストにないメールが Access で止まること。Access のログインが期限切れになったときの画面の動き。
 - **原因のわからない失敗**：dev で、利用者の登録が 1 回だけ「処理できませんでした」で失敗し、時間を置くと通った（ログを入れる前）。Access の期限切れか、Worker の起動（無料枠の上限）かは、わかっていない。
-- **合成チェック**：本番を定期的に確かめる仕組みは、まだない（`docs/design.md` の §8 の 9）。
 - **D1 のバックアップと復元**：手順を決めていない。
 - **キャンセル期限の時刻**：サーバーの時計だけで比べている。

@@ -7,7 +7,7 @@ Cloudflare の D1 と Access を、Terragrunt + Terraform で管理する。Work
 | パス | 内容 |
 | --- | --- |
 | `root.hcl` | backend（R2 の S3 互換）と provider、暗号化した設定の読み込み。全環境で共通。state のキーは環境のパスから作る |
-| `modules/app/` | 1 環境ぶんのリソース（D1、Access のポリシーとアプリケーション） |
+| `modules/app/` | 1 環境ぶんのリソース（D1、Access のポリシーとアプリケーション）。合成チェック用のサービストークン |
 | `live/dev/`、`live/prod/` | 環境ごとの設定（Worker の名前だけ）。`modules/app` を使う |
 | `secrets.enc.yaml` | アカウント ID などを sops（age）で暗号化したもの |
 | `backend-env.sh` | state の R2 に入るための環境変数を、API トークンから作る |
@@ -24,6 +24,8 @@ Access は、`secrets.enc.yaml` の `allowed_emails` に載せたメールだけ
 2. アプリの管理者の画面で、利用者として登録する
 
 `allowed_emails` は dev と prod で共通。空や大文字が混ざると、plan が止まる。ログイン方法は、Zero Trust で有効にしたもの（今は Google）。
+
+合成チェック（`.github/workflows/synthetic.yml`）は、Access のサービストークンで入る。トークンだけを通すポリシー（`non_identity`）を、人のポリシーとは別に付けている。値は state の output（`check_client_id`、`check_client_secret`）で、CI が読む。
 
 ## 秘密の値
 

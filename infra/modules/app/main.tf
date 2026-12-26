@@ -37,6 +37,25 @@ resource "cloudflare_zero_trust_access_policy" "members" {
   ]
 }
 
+# 合成チェック（.github/workflows/synthetic.yml）用のサービストークン。人ではなく、CI が Access を通るための鍵。
+# 通ったあとも、API はメールのない JWT を 401 で弾くので、届くのは認証の要らない /api/health と /api/health/db だけ。
+# 1 年で切れる。切れたら合成チェックが失敗するので、client_secret_version を上げて作り直す。
+resource "cloudflare_zero_trust_access_service_token" "check" {
+  account_id = var.cloudflare_account_id
+  name       = "${var.worker_name} synthetic check"
+  duration   = "8760h"
+}
+
+resource "cloudflare_zero_trust_access_policy" "check" {
+  account_id = var.cloudflare_account_id
+  name       = "${var.worker_name} synthetic check"
+  decision   = "non_identity"
+
+  include = [
+    { service_token = { token_id = cloudflare_zero_trust_access_service_token.check.id } },
+  ]
+}
+
 # Worker の workers.dev の URL 全体を Access で保護する。
 # ログイン方法は、アカウントで有効なもの（Google など）を使う。
 # preview_urls は wrangler 側で無効にする（Access の保護から漏れるため）。
@@ -51,6 +70,10 @@ resource "cloudflare_zero_trust_access_application" "app" {
     {
       id         = cloudflare_zero_trust_access_policy.members.id
       precedence = 1
+    },
+    {
+      id         = cloudflare_zero_trust_access_policy.check.id
+      precedence = 2
     }
   ]
 }
