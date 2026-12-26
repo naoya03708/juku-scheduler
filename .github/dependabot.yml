@@ -26,6 +26,10 @@ updates:
     directory: /apps/web
     schedule:
       interval: weekly
+    ignore:
+      # openapi-typescript が TypeScript 5.x を要求する（apps/web/README.md）。大きな版は、対応を確かめてから手で上げる
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   # Terraform のプロバイダ（環境ごとの .terraform.lock.hcl）。
   # Dependabot の PR には Secrets が渡らないので、CI は validate だけ行う
   - package-ecosystem: terraform

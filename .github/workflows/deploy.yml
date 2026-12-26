@@ -31,8 +31,13 @@ env:
 
 jobs:
   plan:
-    # fork からの PR には Secrets を渡さない（ここでは使わない）
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # fork からの PR には Secrets を渡さない（ここでは使わない）。
+    # Dependabot が push した PR にも Secrets は渡らないので、plan は飛ばす（API トークンを依存の更新に渡さない）。
+    # Terraform のプロバイダの更新などで plan を見たいときは、人がそのブランチに push すると、その人の権限で plan が走る
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
