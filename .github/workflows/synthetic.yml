@@ -50,7 +50,7 @@ jobs:
       - name: Check that Access protects the app
         run: |
           url="https://juku-scheduler-${TARGET}.${WORKERS_SUBDOMAIN}.workers.dev/api/health"
-          read -r code location < <(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" --max-time 20 "$url" || echo "000 -")
+          read -r code location < <(curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" --max-time 20 "$url" || echo "000 -")
           echo "status: $code"
           if [ "$code" != "302" ] || [[ "$location" != *"cloudflareaccess.com"* ]]; then
             echo "::error::ログインしていない要求が、Access のログインに回されませんでした（${code}）"
@@ -63,7 +63,7 @@ jobs:
           url="https://juku-scheduler-${TARGET}.${WORKERS_SUBDOMAIN}.workers.dev/api/health/db"
           for i in 1 2 3; do
             body=$(mktemp)
-            read -r code seconds < <(curl -s -o "$body" -w "%{http_code} %{time_total}" --max-time 30 \
+            read -r code seconds < <(curl -s -o "$body" -w "%{http_code} %{time_total}\n" --max-time 30 \
               -H "CF-Access-Client-Id: ${CHECK_CLIENT_ID}" \
               -H "CF-Access-Client-Secret: ${CHECK_CLIENT_SECRET}" \
               "$url" || echo "000 0")

@@ -43,7 +43,7 @@ Access は、`secrets.enc.yaml` の `allowed_emails` に載せたメールだけ
 
 ### API トークンの権限
 
-Workers Scripts: Edit、D1: Edit、Access: Apps and Policies: Edit、Workers R2 Storage: Edit（state 用）。
+Workers Scripts: Edit、D1: Edit、Access: Apps and Policies: Edit、Access: Service Tokens: Edit（合成チェック用）、Workers R2 Storage: Edit（state 用）。
 
 ## 事前の手作業（1 回だけ）
 
