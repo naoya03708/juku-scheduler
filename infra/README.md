@@ -45,6 +45,8 @@ Access は、`secrets.enc.yaml` の `allowed_emails` に載せたメールだけ
 
 Workers Scripts: Edit、D1: Edit、Access: Apps and Policies: Edit、Access: Service Tokens: Edit（合成チェック用）、Workers R2 Storage: Edit（state 用）。
 
+使わない間は、トークンを消さずに値を Roll して、新しい値を控えずに閉じておく（設定を残したまま、誰も使えない状態にする）。使うときは、もう一度 Roll して `gh secret set CLOUDFLARE_API_TOKEN` で入れる（値を聞かれるので貼り付ける。シェルの履歴に残らない）。state の R2 の鍵はトークンの値から作るので（`backend-env.sh`）、Roll のあとに別の作業は要らない。
+
 ## 事前の手作業（1 回だけ）
 
 - state を置く R2 のバケット `juku-scheduler-tfstate` を作る：`gh workflow run state-bucket.yml -f action=create`（Terraform の state の置き場なので、Terraform 自身では作らない。消すときは `action=delete`。state が空のときだけ消える）。
