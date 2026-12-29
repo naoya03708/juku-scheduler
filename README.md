@@ -54,6 +54,7 @@ cd apps/web && npm install && npm run dev
 | 手動（Actions の deploy、`prod` を選ぶ） | prod に同じことをする。GitHub の environment `prod` で承認するまで止まる |
 | 毎日 7:00（日本時間）。Actions の synthetic | dev と prod の合成チェック（下の「合成チェック」） |
 | 手動（Actions の destroy） | 1 環境を片付ける（Worker、D1、Access）。既定は消えるものの一覧だけ（`docs/rebuild.md`） |
+| 手動（Actions の state-bucket） | state の R2 のバケットを作る・消す（`docs/rebuild.md`） |
 
 - `prod` には main（保護されたブランチ）からしかデプロイできない。
 - `infra/` を変える PR では、PR に出た plan を確かめてからマージする。

@@ -47,7 +47,7 @@ Workers Scripts: Edit、D1: Edit、Access: Apps and Policies: Edit、Access: Ser
 
 ## 事前の手作業（1 回だけ）
 
-- state を置く R2 のバケット `juku-scheduler-tfstate` を、Cloudflare のダッシュボードで作る（Terraform の state の置き場なので、Terraform 自身では作れない）。
+- state を置く R2 のバケット `juku-scheduler-tfstate` を作る：`gh workflow run state-bucket.yml -f action=create`（Terraform の state の置き場なので、Terraform 自身では作らない。消すときは `action=delete`。state が空のときだけ消える）。
 - 最初の管理者を D1 に入れる（利用者の登録は管理者しかできないため）。デプロイのあと、Cloudflare のダッシュボードの D1 のコンソールで、`apps/api/README.md` の INSERT 文を実行する。
 
 ## CI（`.github/workflows/deploy.yml`）
