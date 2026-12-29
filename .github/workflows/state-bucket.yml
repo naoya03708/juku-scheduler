@@ -1,0 +1,112 @@
+# Terraform の state を置く R2 のバケット（juku-scheduler-tfstate）を、作る・消す（手動だけ）。
+#   手元から：gh workflow run state-bucket.yml -f action=create   （または action=delete）
+#   create：作る。すでにあれば何もしない（作り直しの最初の一歩。docs/rebuild.md）
+#   delete：dev と prod の state にリソースが 1 つも無いことを確かめてから、中身とバケットを消す。prod の承認を待つ
+# トークンは GitHub Secrets の CLOUDFLARE_API_TOKEN（Workers R2 Storage: Edit が要る）。
+name: state-bucket
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: create（作る）か delete（消す）
+        type: choice
+        options: [create, delete]
+        default: create
+
+permissions:
+  contents: read
+
+# デプロイや片付けと重ならないよう、同じ group にする
+concurrency:
+  group: apply
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  BUCKET: juku-scheduler-tfstate
+
+jobs:
+  bucket:
+    runs-on: ubuntu-latest
+    # 消すときは、prod の承認を待つ（state を失うと、管理中のリソースを Terraform で扱えなくなるため）
+    environment: ${{ inputs.action == 'delete' && 'prod' || 'dev' }}
+    env:
+      ACTION: ${{ inputs.action }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-infra
+
+      - name: Look up the bucket
+        id: lookup
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET}"
+          code=$(curl -s -o "$RUNNER_TEMP/bucket.json" -w "%{http_code}" --max-time 30 \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$api")
+          echo "bucket: $code"
+          case "$code" in
+            200) echo "exists=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "exists=false" >> "$GITHUB_OUTPUT" ;;
+            *) jq -c '[.errors[]? | {code, message}]' "$RUNNER_TEMP/bucket.json" || true; exit 1 ;;
+          esac
+
+      - name: Create the bucket
+        if: inputs.action == 'create' && steps.lookup.outputs.exists == 'false'
+        run: |
+          code=$(curl -s -o "$RUNNER_TEMP/create.json" -w "%{http_code}" --max-time 30 -X POST \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
+            -d "{\"name\":\"${BUCKET}\",\"locationHint\":\"apac\"}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets")
+          if [ "$code" != "200" ]; then
+            echo "::error::バケットを作れませんでした（${code}）"
+            jq -c '[.errors[]? | {code, message}]' "$RUNNER_TEMP/create.json" || true
+            exit 1
+          fi
+          echo "バケット ${BUCKET} を作りました"
+
+      # state にリソースが残っていたら止まる（消すと、そのリソースを Terraform で消せなくなる）
+      - name: Check that the state holds no resources
+        if: inputs.action == 'delete' && steps.lookup.outputs.exists == 'true'
+        run: |
+          left=0
+          for env in dev prod; do
+            # 読めなかったときに「0 件」と取り違えないよう、失敗したら止まる
+            out=$(cd "infra/live/$env" && terragrunt state list --non-interactive --log-level error) \
+              || { echo "::error::$env の state を読めませんでした"; exit 1; }
+            n=$(printf '%s' "$out" | grep -c . || true)
+            echo "$env: $n resources in the state"
+            [ "$n" = "0" ] || left=1
+          done
+          if [ "$left" != 0 ]; then
+            echo "::error::state にリソースが残っています。先に destroy のワークフローで片付ける"
+            exit 1
+          fi
+
+      # R2 は、中身があるとバケットを消せない
+      - name: Delete the objects and the bucket
+        if: inputs.action == 'delete' && steps.lookup.outputs.exists == 'true'
+        env:
+          AWS_DEFAULT_REGION: auto
+        run: |
+          aws s3 rm "s3://${BUCKET}" --recursive
+          code=$(curl -s -o "$RUNNER_TEMP/delete.json" -w "%{http_code}" --max-time 30 -X DELETE \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET}")
+          if [ "$code" != "200" ]; then
+            echo "::error::バケットを消せませんでした（${code}）"
+            jq -c '[.errors[]? | {code, message}]' "$RUNNER_TEMP/delete.json" || true
+            exit 1
+          fi
+          echo "バケット ${BUCKET} を消しました"
+
+      - name: Check the result
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET}")
+          echo "bucket: $code"
+          want=$([ "$ACTION" = "create" ] && echo 200 || echo 404)
+          if [ "$code" != "$want" ]; then echo "::error::想定は ${want} でした（${code}）"; exit 1; fi
