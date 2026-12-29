@@ -6,7 +6,7 @@
 
 1. GitHub で `synthetic` と `deploy` のワークフローを無効にする（`gh workflow disable`）。`deploy` が有効だと、main への push で dev が作り直される
 2. `destroy` のワークフローを手動で実行する。まず `execute` を外して、消えるもの（`terragrunt plan -destroy`）を実行の概要で確かめ、そのあと `execute` を付けて実行する。dev、prod の順。prod は environment の承認を待つ
-   - Worker を `wrangler delete` で消し、D1 と Access（アプリケーション、ポリシー 2 つ、サービストークン）を `terragrunt destroy` で消す
+   - Worker を Cloudflare の API で消し（`wrangler delete` は KV の権限を求めるので使わない）、D1 と Access（アプリケーション、ポリシー 2 つ、サービストークン）を `terragrunt destroy` で消す。最後に、Worker が無いことを API で確かめる
    - D1 の `prevent_destroy` は、その実行の作業コピーでだけ外す（リポジトリでは守りを残す）
 3. Cloudflare の API トークンを無効にする（使う場面がなくなるため）
 
