@@ -1,6 +1,6 @@
 # Cloudflare 上の 1 環境を片付ける（手動だけ）。作り直す手順は docs/rebuild.md。
 #   execute: false（既定）：消えるものの一覧（terragrunt plan -destroy）を、実行の概要に出すだけ
-#   execute: true        ：Worker を消し（wrangler delete）、D1 と Access を消す（terragrunt destroy）
+#   execute: true        ：Worker を消し（Cloudflare の API）、D1 と Access を消す（terragrunt destroy）。最後に Worker が無いことを API で確かめる
 # D1 のデータは戻らない。prod は、GitHub の environment の承認を待つ。
 # D1 の prevent_destroy は、リポジトリでは外さない（誤って消さないための守り）。この実行の作業コピーでだけ外す。
 # 先に deploy と synthetic のワークフローを無効にしておく（main への push で dev が作り直されるため）。
@@ -39,7 +39,6 @@ jobs:
       TARGET: ${{ inputs.environment }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-      WRANGLER_VERSION: 4.176.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-infra
@@ -54,50 +53,52 @@ jobs:
           terragrunt plan -destroy -no-color -lock=false --non-interactive --log-level error > "$RUNNER_TEMP/plan.txt" 2>&1 \
             || { cat "$RUNNER_TEMP/plan.txt"; exit 1; }
           redact() { sed -e "s/${CLOUDFLARE_ACCOUNT_ID}/***/g" -e "s/${WORKERS_SUBDOMAIN}/***/g" -e "s/${ACCESS_TEAM_DOMAIN}/***/g" "$1"; }
+          # 行の頭の時刻と「STDOUT terraform:」を落としてから拾う
+          redact "$RUNNER_TEMP/plan.txt" | sed -E 's/^[0-9:. ]*(STDOUT terraform: )?//' \
+            | grep -E '^\s*# .* will be destroyed|^Plan:|No changes' > "$RUNNER_TEMP/summary.txt" || true
           {
             echo "### ${TARGET}: 消えるもの"
             echo
-            echo "- Worker \`juku-scheduler-${TARGET}\`（wrangler delete。Terraform の外）"
+            echo "- Worker \`juku-scheduler-${TARGET}\`（Cloudflare の API で消す。Terraform の外）"
             echo
             echo '```'
-            redact "$RUNNER_TEMP/plan.txt" | grep -E '^\s*# .* will be destroyed|^Plan:|No changes' | sed -E 's/^[0-9:. ]*(STDOUT terraform: )?//'
+            cat "$RUNNER_TEMP/summary.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          redact "$RUNNER_TEMP/plan.txt" | grep -E 'will be destroyed|^Plan:|No changes' | sed -E 's/^[0-9:. ]*(STDOUT terraform: )?//'
+          cat "$RUNNER_TEMP/summary.txt"
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: inputs.execute
-        with:
-          node-version: 26
-
-      # 先に Worker を消す（Access を先に消すと、そのあいだ画面と API が保護なしで公開されるため）
+      # 先に Worker を消す（Access を先に消すと、そのあいだ画面と API が保護なしで公開されるため）。
+      # wrangler delete は、消す前に KV を調べるので、KV の権限の無いトークンでは止まる。API で直接消す
       - name: Delete the worker
         if: inputs.execute
-        # wrangler.jsonc の無いところで名前を指定する（設定の assets のディレクトリが無いと、wrangler が止まるため）。
-        # 確認の問いには yes で答える（パイプにすると、yes の SIGPIPE で pipefail が失敗にする）
-        working-directory: ${{ runner.temp }}
         run: |
-          if npx --yes "wrangler@${WRANGLER_VERSION}" delete "juku-scheduler-${TARGET}" --force < <(yes); then
-            echo "Worker juku-scheduler-${TARGET} を消しました"
-          else
-            echo "::warning::Worker の削除に失敗しました（すでに無いのかもしれない）。ダッシュボードで確かめる"
-          fi
+          api="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/juku-scheduler-${TARGET}"
+          code=$(curl -s -o "$RUNNER_TEMP/delete.json" -w "%{http_code}" --max-time 60 -X DELETE \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "${api}?force=true")
+          case "$code" in
+            200) echo "Worker juku-scheduler-${TARGET} を消しました" ;;
+            404) echo "Worker juku-scheduler-${TARGET} は、もうありません" ;;
+            *)
+              echo "::error::Worker の削除に失敗しました（${code}）"
+              jq -c '[.errors[]? | {code, message}]' "$RUNNER_TEMP/delete.json" || true
+              exit 1
+              ;;
+          esac
 
       - name: terragrunt destroy
         if: inputs.execute
         working-directory: infra/live/${{ inputs.environment }}
         run: terragrunt destroy -auto-approve -no-color --non-interactive --log-level error
 
-      - name: Check that nothing answers
+      # Worker が無いことを API で確かめる（workers.dev の 404 だけでは、Worker が残っていても見分けられない）
+      - name: Check that the worker is gone
         if: inputs.execute
         run: |
+          api="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/juku-scheduler-${TARGET}"
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$api")
+          echo "worker: $code"
+          if [ "$code" != "404" ]; then echo "::error::Worker juku-scheduler-${TARGET} が残っています（${code}）"; exit 1; fi
           url="https://juku-scheduler-${TARGET}.${WORKERS_SUBDOMAIN}.workers.dev/api/health"
-          for i in 1 2 3 4 5 6; do
-            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$url" || true)
-            echo "attempt $i: $code"
-            # Worker が無いと、workers.dev は 404 を返す。200 は保護なしで残っているということ
-            if [ "$code" = "200" ]; then echo "::error::保護なしで応えています"; exit 1; fi
-            if [ "$code" = "404" ]; then exit 0; fi
-            sleep 10
-          done
-          echo "::warning::まだ 404 になりません（${code}）。反映に時間がかかっているか、残っています"
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$url" || true)
+          echo "url: $code"
+          if [ "$code" = "200" ]; then echo "::error::URL が保護なしで応えています"; exit 1; fi
