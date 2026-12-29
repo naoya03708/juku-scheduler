@@ -6,6 +6,8 @@
 
 要件は [`docs/requirements.md`](docs/requirements.md)、設計は [`docs/design.md`](docs/design.md)。
 
+**2026-12-28 に、Cloudflare 上の dev と prod を片付けた**（常設の必要がないため。データも消した）。作り直す手順と、片付けた手順は [`docs/rebuild.md`](docs/rebuild.md)。
+
 ## 構成
 
 ```mermaid
@@ -51,6 +53,7 @@ cd apps/web && npm install && npm run dev
 | main への push | dev に apply → D1 のマイグレーション → Worker のデプロイ → Access がかかっているかの確認 |
 | 手動（Actions の deploy、`prod` を選ぶ） | prod に同じことをする。GitHub の environment `prod` で承認するまで止まる |
 | 毎日 7:00（日本時間）。Actions の synthetic | dev と prod の合成チェック（下の「合成チェック」） |
+| 手動（Actions の destroy） | 1 環境を片付ける（Worker、D1、Access）。既定は消えるものの一覧だけ（`docs/rebuild.md`） |
 
 - `prod` には main（保護されたブランチ）からしかデプロイできない。
 - `infra/` を変える PR では、PR に出た plan を確かめてからマージする。

@@ -1,0 +1,103 @@
+# Cloudflare 上の 1 環境を片付ける（手動だけ）。作り直す手順は docs/rebuild.md。
+#   execute: false（既定）：消えるものの一覧（terragrunt plan -destroy）を、実行の概要に出すだけ
+#   execute: true        ：Worker を消し（wrangler delete）、D1 と Access を消す（terragrunt destroy）
+# D1 のデータは戻らない。prod は、GitHub の environment の承認を待つ。
+# D1 の prevent_destroy は、リポジトリでは外さない（誤って消さないための守り）。この実行の作業コピーでだけ外す。
+# 先に deploy と synthetic のワークフローを無効にしておく（main への push で dev が作り直されるため）。
+name: destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 片付ける環境
+        type: choice
+        options: [dev, prod]
+        default: dev
+      execute:
+        description: 実際に消す（外すと、消えるものの一覧だけ）
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# デプロイと重ならないよう、deploy.yml の apply と同じ group にする
+concurrency:
+  group: apply
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+
+jobs:
+  destroy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      TARGET: ${{ inputs.environment }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+      WRANGLER_VERSION: 4.176.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-infra
+
+      - name: Allow destroying D1 in this run only
+        run: sed -i 's/prevent_destroy = true/prevent_destroy = false/' infra/modules/app/main.tf
+
+      # 公開リポジトリなので、概要に出す前に秘密の値を伏せる
+      - name: terragrunt plan -destroy
+        working-directory: infra/live/${{ inputs.environment }}
+        run: |
+          terragrunt plan -destroy -no-color -lock=false --non-interactive --log-level error > "$RUNNER_TEMP/plan.txt" 2>&1 \
+            || { cat "$RUNNER_TEMP/plan.txt"; exit 1; }
+          redact() { sed -e "s/${CLOUDFLARE_ACCOUNT_ID}/***/g" -e "s/${WORKERS_SUBDOMAIN}/***/g" -e "s/${ACCESS_TEAM_DOMAIN}/***/g" "$1"; }
+          {
+            echo "### ${TARGET}: 消えるもの"
+            echo
+            echo "- Worker \`juku-scheduler-${TARGET}\`（wrangler delete。Terraform の外）"
+            echo
+            echo '```'
+            redact "$RUNNER_TEMP/plan.txt" | grep -E '^\s*# .* will be destroyed|^Plan:|No changes' | sed -E 's/^[0-9:. ]*(STDOUT terraform: )?//'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          redact "$RUNNER_TEMP/plan.txt" | grep -E 'will be destroyed|^Plan:|No changes' | sed -E 's/^[0-9:. ]*(STDOUT terraform: )?//'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: inputs.execute
+        with:
+          node-version: 26
+
+      # 先に Worker を消す（Access を先に消すと、そのあいだ画面と API が保護なしで公開されるため）
+      - name: Delete the worker
+        if: inputs.execute
+        # wrangler.jsonc の無いところで名前を指定する（設定の assets のディレクトリが無いと、wrangler が止まるため）。
+        # 確認の問いには yes で答える（パイプにすると、yes の SIGPIPE で pipefail が失敗にする）
+        working-directory: ${{ runner.temp }}
+        run: |
+          if npx --yes "wrangler@${WRANGLER_VERSION}" delete "juku-scheduler-${TARGET}" --force < <(yes); then
+            echo "Worker juku-scheduler-${TARGET} を消しました"
+          else
+            echo "::warning::Worker の削除に失敗しました（すでに無いのかもしれない）。ダッシュボードで確かめる"
+          fi
+
+      - name: terragrunt destroy
+        if: inputs.execute
+        working-directory: infra/live/${{ inputs.environment }}
+        run: terragrunt destroy -auto-approve -no-color --non-interactive --log-level error
+
+      - name: Check that nothing answers
+        if: inputs.execute
+        run: |
+          url="https://juku-scheduler-${TARGET}.${WORKERS_SUBDOMAIN}.workers.dev/api/health"
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$url" || true)
+            echo "attempt $i: $code"
+            # Worker が無いと、workers.dev は 404 を返す。200 は保護なしで残っているということ
+            if [ "$code" = "200" ]; then echo "::error::保護なしで応えています"; exit 1; fi
+            if [ "$code" = "404" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "::warning::まだ 404 になりません（${code}）。反映に時間がかかっているか、残っています"
