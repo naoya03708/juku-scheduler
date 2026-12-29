@@ -9,15 +9,15 @@
    - Worker を Cloudflare の API で消し（`wrangler delete` は KV の権限を求めるので使わない）、D1 と Access（アプリケーション、ポリシー 2 つ、サービストークン）を `terragrunt destroy` で消す。最後に、Worker が無いことを API で確かめる
    - D1 の `prevent_destroy` は、その実行の作業コピーでだけ外す（リポジトリでは守りを残す）
 3. state のバケットを消す：`gh workflow run state-bucket.yml -f action=delete`（prod の承認を待つ。dev と prod の state が空のときだけ消える）
-4. Cloudflare の API トークンを無効にする（使う場面がなくなるため。バケットを消すのにもトークンが要るので、最後に）
+4. Cloudflare の API トークンの値を再発行（Roll）し、新しい値は控えずに閉じる。GitHub Secrets にある古い値は、その時点で使えなくなる。トークンの設定（名前と権限）は残るので、作り直すときに権限を設定し直さずに済む（バケットを消すのにもトークンが要るので、最後に）
 
-残したもの：GitHub の Secrets（トークンは無効）、environment、main の保護、`infra/secrets.enc.yaml`、age の鍵。
+残したもの：Cloudflare の API トークンの設定（値は Roll して誰も持っていない）、GitHub の Secrets（中の値は使えない）、environment、main の保護、`infra/secrets.enc.yaml`、age の鍵。
 
 ## 作り直す手順
 
 | 順 | すること | 手で / CI | 補足 |
 | --- | --- | --- | --- |
-| 1 | Cloudflare の API トークンを作る | 手で | 最初の 1 本は手で作るしかない。権限は `infra/README.md` の「API トークンの権限」。GitHub Secrets の `CLOUDFLARE_API_TOKEN` を、`gh secret set` で入れ替える |
+| 1 | Cloudflare の API トークンを使えるようにする | 手で | ダッシュボードの My Profile → API Tokens で、残してあるトークンを Roll し、表示された値を `gh secret set CLOUDFLARE_API_TOKEN` で入れる（値は画面に一度しか出ない。どこにも控えない）。トークンを消してしまっていたら作り直す。権限は `infra/README.md` の「API トークンの権限」 |
 | 2 | state の R2 のバケットを作る | CLI（CI） | `gh workflow run state-bucket.yml -f action=create`。すでにあれば何もしない |
 | 3 | Zero Trust とログイン方法を確かめる | 手で | 申し込み（チーム名、Free プラン）は手で。今のログイン方法は Google |
 | 4 | age の鍵を、devcontainer の `~/.config/sops/age/keys.txt` に戻す | 手で | GitHub Secrets の `SOPS_AGE_KEY` と同じ鍵。控えから戻す |
@@ -41,7 +41,7 @@
 - GitHub Secrets：`gh secret set`（今回もこれで入れた）
 - age の鍵：`age-keygen` で作る。控えを別の場所に残すのは、手で
 
-手でしかできないもの：最初の API トークン、Zero Trust の申し込み、prod の承認（人が行うこと自体が目的）。
+手でしかできないもの：API トークンの作成と Roll、Zero Trust の申し込み、prod の承認（人が行うこと自体が目的）。
 
 ### 作り直したときに気をつけること
 
